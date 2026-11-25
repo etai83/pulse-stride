@@ -1,0 +1,167 @@
+package com.harpaz.pulsestride.health
+
+import android.content.Context
+import android.os.SystemClock
+import androidx.health.services.client.ExerciseClient
+import androidx.health.services.client.ExerciseUpdateCallback
+import androidx.health.services.client.HealthServices
+import androidx.health.services.client.clearUpdateCallback
+import androidx.health.services.client.data.Availability
+import androidx.health.services.client.data.DataType
+import androidx.health.services.client.data.ExerciseConfig
+import androidx.health.services.client.data.ExerciseLapSummary
+import androidx.health.services.client.data.ExerciseType
+import androidx.health.services.client.data.ExerciseUpdate
+import androidx.health.services.client.endExercise
+import androidx.health.services.client.pauseExercise
+import androidx.health.services.client.resumeExercise
+import androidx.health.services.client.startExercise
+import com.harpaz.pulsestride.model.LiveWorkoutState
+import com.harpaz.pulsestride.model.SettingsRepository
+import com.harpaz.pulsestride.model.WorkoutTracker
+import com.harpaz.pulsestride.service.WorkoutForegroundService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+fun interface MonotonicClock {
+    fun elapsedRealtimeMs(): Long
+}
+
+object SystemMonotonicClock : MonotonicClock {
+    override fun elapsedRealtimeMs(): Long = SystemClock.elapsedRealtime()
+}
+
+/**
+ * [WorkoutTracker] backed by Wear OS Health Services [ExerciseClient] using
+ * [ExerciseType.WALKING] and a health foreground service.
+ */
+class HealthServicesWorkoutTracker(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val exerciseClient: ExerciseClient = HealthServices.getClient(context).exerciseClient,
+    private val clock: MonotonicClock = SystemMonotonicClock,
+    initialTargetBpm: Int = SettingsRepository.DEFAULT_TARGET_BPM,
+) : WorkoutTracker {
+
+    private val accumulator = WorkoutSessionAccumulator(initialTargetBpm)
+    override val state: StateFlow<LiveWorkoutState> = accumulator.state
+
+    private var tickerJob: Job? = null
+    private var lastCumulativeDistanceMeters: Double? = null
+    private var lastCumulativeSteps: Long? = null
+
+    private val updateCallback = object : ExerciseUpdateCallback {
+        override fun onRegistered() = Unit
+
+        override fun onRegistrationFailed(throwable: Throwable) = Unit
+
+        override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
+            val nowMs = clock.elapsedRealtimeMs()
+            val metrics = update.latestMetrics
+
+            val hrPoints = metrics.getData(DataType.HEART_RATE_BPM)
+            for (point in hrPoints) {
+                val bpm = point.value.roundToInt()
+                accumulator.onHeartRate(bpm, nowMs)
+            }
+
+            val distanceTotal = metrics.getData(DataType.DISTANCE_TOTAL)?.total
+            val deltaDistance = if (distanceTotal != null) {
+                val prev = lastCumulativeDistanceMeters
+                lastCumulativeDistanceMeters = distanceTotal
+                if (prev == null) distanceTotal else (distanceTotal - prev).coerceAtLeast(0.0)
+            } else {
+                0.0
+            }
+
+            val stepsTotal = metrics.getData(DataType.STEPS_TOTAL)?.total
+            val deltaSteps = if (stepsTotal != null) {
+                val prev = lastCumulativeSteps
+                lastCumulativeSteps = stepsTotal
+                if (prev == null) stepsTotal else (stepsTotal - prev).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+
+            if (deltaDistance > 0.0 || deltaSteps > 0L) {
+                accumulator.onActiveDelta(deltaDistance, deltaSteps, nowMs)
+            }
+        }
+
+        override fun onLapSummaryReceived(lapSummary: ExerciseLapSummary) = Unit
+
+        override fun onAvailabilityChanged(
+            dataType: DataType<*, *>,
+            availability: Availability,
+        ) = Unit
+    }
+
+    override suspend fun startWalk() {
+        lastCumulativeDistanceMeters = null
+        lastCumulativeSteps = null
+
+        WorkoutForegroundService.start(context)
+
+        val config = ExerciseConfig.Builder(ExerciseType.WALKING)
+            .setDataTypes(
+                setOf(
+                    DataType.HEART_RATE_BPM,
+                    DataType.DISTANCE_TOTAL,
+                    DataType.STEPS_TOTAL,
+                ),
+            )
+            .setIsAutoPauseAndResumeEnabled(false)
+            .setIsGpsEnabled(true)
+            .build()
+
+        exerciseClient.setUpdateCallback(updateCallback)
+        exerciseClient.startExercise(config)
+        accumulator.startWalk(clock.elapsedRealtimeMs())
+
+        tickerJob?.cancel()
+        tickerJob = scope.launch {
+            while (isActive) {
+                delay(TICK_INTERVAL_MS)
+                accumulator.onTick(clock.elapsedRealtimeMs())
+            }
+        }
+    }
+
+    override suspend fun pause() {
+        exerciseClient.pauseExercise()
+        accumulator.pause(clock.elapsedRealtimeMs())
+    }
+
+    override suspend fun resume() {
+        exerciseClient.resumeExercise()
+        accumulator.resume(clock.elapsedRealtimeMs())
+    }
+
+    override suspend fun endWalkToRecovery() {
+        // Keep ExerciseClient running so the live heart-rate stream continues
+        // without switching to a different client.
+        accumulator.endWalkToRecovery(clock.elapsedRealtimeMs())
+    }
+
+    override suspend fun updateTargetBpm(bpm: Int) {
+        accumulator.updateTargetBpm(bpm)
+    }
+
+    override suspend fun finish() {
+        tickerJob?.cancel()
+        tickerJob = null
+        runCatching { exerciseClient.clearUpdateCallback(updateCallback) }
+        runCatching { exerciseClient.endExercise() }
+        runCatching { WorkoutForegroundService.stop(context) }
+        accumulator.finish(clock.elapsedRealtimeMs())
+    }
+
+    private companion object {
+        const val TICK_INTERVAL_MS = 1_000L
+    }
+}
