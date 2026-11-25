@@ -1,0 +1,246 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Active Walking Workout — PulseStride</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#94F990',
+        'on-primary': '#00390A',
+        'primary-container': '#78DC77',
+        'on-primary-container': '#006018',
+        'secondary': '#A8D1A1',
+        'on-secondary': '#143815',
+        'secondary-container': '#2B4F2A',
+        'on-secondary-container': '#C3EEBC',
+        'tertiary': '#FFB49E',
+        'on-tertiary': '#512314',
+        'tertiary-container': '#7A4333',
+        'on-tertiary-container': '#FFDBD1',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'background': '#0A1009',
+        'on-background': '#DEE4D9',
+        'surface': '#0F150E',
+        'surface-container-low': '#171D16',
+        'surface-container': '#1B211A',
+        'surface-container-high': '#262C24',
+        'surface-container-highest': '#30362E',
+        'on-surface': '#DEE4D9',
+        'on-surface-variant': '#BECAB9',
+        'outline': '#899484',
+        'outline-variant': '#3F4A3C',
+        'watch-bezel': '#141615',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '16px',
+        'md': '20px',
+        'lg': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'watch-inset': '20px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '48px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '500' }],
+        'mono-lg': ['28px', { lineHeight: '32px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'mono-md': ['16px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'pulse-beat': '800ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'pulse-beat': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'pulse-beat': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;600;700&amp;family=Geist:wght@400;500;600&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background antialiased">
+  <main class="min-h-[884px] flex flex-col items-center justify-center p-gutter-lg gap-gutter-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Watch Context Header -->
+    <div class="flex items-center gap-gutter-sm text-on-surface-variant">
+      <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">watch</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Pixel Watch 4 • Walking</span>
+    </div>
+
+    <!-- Pixel Watch 4 Hardware Frame -->
+    <div class="relative flex items-center justify-center">
+      <!-- Top & Bottom Watch Band Lugs -->
+      <div class="absolute -top-6 w-28 h-8 rounded-t-lg bg-surface-container-low border-t border-x border-outline-variant" aria-hidden="true"></div>
+      <div class="absolute -bottom-6 w-28 h-8 rounded-b-lg bg-surface-container-low border-b border-x border-outline-variant" aria-hidden="true"></div>
+
+      <!-- Rotating Crown -->
+      <div class="absolute -right-2.5 w-2.5 h-10 rounded-r-sm bg-surface-container-highest border-y border-r border-outline-variant" aria-hidden="true"></div>
+
+      <!-- Circular Watch Bezel -->
+      <div class="relative p-gutter-sm rounded-full bg-watch-bezel border border-outline-variant">
+        <!-- 320x320 OLED Circular Display -->
+        <section aria-label="Active walking workout" class="relative w-80 h-80 rounded-full bg-surface overflow-hidden flex flex-col items-center justify-between p-watch-inset">
+          <!-- Top Curved Status Row -->
+          <header class="w-full flex flex-col items-center gap-gutter-xs pt-gutter-xs">
+            <div class="flex items-center gap-gutter-sm">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">2:03</span>
+              <span id="status-badge" class="inline-flex items-center gap-gutter-xs rounded-full bg-secondary-container text-on-secondary-container px-gutter-sm py-0.5">
+                <span class="material-symbols-outlined text-label-sm" aria-hidden="true">directions_walk</span>
+                <span data-design-text-token="label-sm" id="status-text" class="font-label text-label-sm">Walking</span>
+              </span>
+            </div>
+          </header>
+
+          <!-- Hero Elapsed Time -->
+          <div class="flex flex-col items-center text-center">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant uppercase">Elapsed time</span>
+            <h1 id="elapsed-display" data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-on-surface tabular-nums">34:18</h1>
+          </div>
+
+          <!-- 3-Metric Telemetry Grid -->
+          <div class="w-full grid grid-cols-3 gap-gutter-xs">
+            <!-- Distance -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-md bg-surface-container-low p-gutter-sm flex flex-col items-center text-center gap-gutter-xs">
+              <header class="flex items-center gap-gutter-xs text-on-surface-variant">
+                <h3 data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Dist</h3>
+              </header>
+              <div class="flex items-baseline gap-0.5">
+                <p data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">2.41</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">mi</span>
+              </div>
+            </article>
+
+            <!-- Avg Heart Rate -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-md bg-surface-container-low p-gutter-sm flex flex-col items-center text-center gap-gutter-xs">
+              <header class="flex items-center gap-gutter-xs text-tertiary">
+                <span class="material-symbols-outlined text-label-sm" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">favorite</span>
+                <h3 data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Avg HR</h3>
+              </header>
+              <div class="flex items-baseline gap-0.5">
+                <p data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">128</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">bpm</span>
+              </div>
+            </article>
+
+            <!-- Avg Steps Per Minute -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-md bg-surface-container-low p-gutter-sm flex flex-col items-center text-center gap-gutter-xs">
+              <header class="flex items-center gap-gutter-xs text-secondary">
+                <h3 data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Cadence</h3>
+              </header>
+              <div class="flex items-baseline gap-0.5">
+                <p data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">118</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">spm</span>
+              </div>
+            </article>
+          </div>
+
+          <!-- Bottom Watch Action Controls -->
+          <footer class="w-full flex items-center justify-center gap-gutter-md pb-gutter-xs">
+            <!-- COMPONENT: button-icon -->
+            <button id="pause-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Pause workout" class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-surface-container-high text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary active:scale-95">
+              <span id="pause-icon" class="material-symbols-outlined text-headline-md" aria-hidden="true">pause</span>
+            </button>
+
+            <!-- COMPONENT: button-with-icon -->
+            <button id="end-walk-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs rounded-full bg-error-container text-on-error-container px-gutter-md py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-error hover:text-on-error focus-visible:outline focus-visible:outline-2 focus-visible:outline-error active:scale-95">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">stop</span>
+              <span data-design-text-token="label-lg">End walk</span>
+            </button>
+          </footer>
+        </section>
+      </div>
+    </div>
+
+    <!-- Subtle Flow Caption -->
+    <p id="flow-hint" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-center max-w-xs text-pretty">
+      Ending your walk automatically starts the 75 bpm heart-rate recovery timer.
+    </p>
+  </main>
+
+  <script>
+    (function () {
+      let paused = false;
+      let totalSeconds = 34 * 60 + 18;
+      const elapsedEl = document.getElementById('elapsed-display');
+      const pauseBtn = document.getElementById('pause-btn');
+      const pauseIcon = document.getElementById('pause-icon');
+      const statusText = document.getElementById('status-text');
+      const endBtn = document.getElementById('end-walk-btn');
+      const flowHint = document.getElementById('flow-hint');
+
+      function formatTime(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+      }
+
+      setInterval(function () {
+        if (!paused) {
+          totalSeconds += 1;
+          elapsedEl.textContent = formatTime(totalSeconds);
+        }
+      }, 1000);
+
+      pauseBtn.addEventListener('click', function () {
+        paused = !paused;
+        pauseIcon.textContent = paused ? 'play_arrow' : 'pause';
+        pauseBtn.setAttribute('aria-label', paused ? 'Resume workout' : 'Pause workout');
+        statusText.textContent = paused ? 'Paused' : 'Walking';
+      });
+
+      endBtn.addEventListener('click', function () {
+        paused = true;
+        statusText.textContent = 'Recovery';
+        flowHint.textContent = 'Walk ended — heart rate recovery timer started toward 75 bpm.';
+      });
+    })();
+  </script>
+
+
+</body></html>
