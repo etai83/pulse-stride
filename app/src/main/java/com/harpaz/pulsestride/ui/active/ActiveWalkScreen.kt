@@ -70,20 +70,27 @@ fun ActiveWalkScreen(
                     style = MaterialTheme.typography.caption1,
                     maxLines = 1,
                 )
+                val pillText = when (state.phase) {
+                    WorkoutPhase.IDLE -> "Ready"
+                    WorkoutPhase.ACTIVE -> "Walking"
+                    WorkoutPhase.PAUSED -> "Paused"
+                    else -> "Walking"
+                }
+                val isActivePill = state.phase == WorkoutPhase.ACTIVE
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(
-                            if (isPaused) PulseStrideColors.surfaceContainerHigh
-                            else PulseStrideColors.secondaryContainer,
+                            if (isActivePill) PulseStrideColors.secondaryContainer
+                            else PulseStrideColors.surfaceContainerHigh,
                         )
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (isPaused) "Paused" else "Walking",
-                        color = if (isPaused) PulseStrideColors.onSurfaceVariant
-                        else PulseStrideColors.onSecondaryContainer,
+                        text = pillText,
+                        color = if (isActivePill) PulseStrideColors.onSecondaryContainer
+                        else PulseStrideColors.onSurfaceVariant,
                         style = MaterialTheme.typography.caption2,
                         maxLines = 1,
                     )
@@ -238,16 +245,15 @@ private fun MetricTile(
                 overflow = TextOverflow.Clip,
             )
         }
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(1.dp),
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = value,
                 color = PulseStrideColors.onSurface,
                 style = MaterialTheme.typography.body2.copy(
                     fontSize = 13.sp,
-                    lineHeight = 16.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
                 maxLines = 1,
@@ -258,7 +264,7 @@ private fun MetricTile(
                 color = PulseStrideColors.onSurfaceVariant,
                 style = MaterialTheme.typography.caption2.copy(
                     fontSize = 9.sp,
-                    lineHeight = 12.sp,
+                    lineHeight = 11.sp,
                 ),
                 maxLines = 1,
                 softWrap = false,
