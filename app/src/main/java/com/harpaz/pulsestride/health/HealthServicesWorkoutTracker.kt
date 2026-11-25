@@ -37,6 +37,45 @@ object SystemMonotonicClock : MonotonicClock {
     override fun elapsedRealtimeMs(): Long = SystemClock.elapsedRealtime()
 }
 
+data class CumulativeDeltaResult<T>(
+    val nextBaseline: T,
+    val delta: T,
+)
+
+/**
+ * Computes a non-negative delta from a cumulative Health Services counter.
+ * The first sample only establishes the baseline and yields a 0 delta.
+ */
+fun computeCumulativeDelta(
+    previousBaseline: Double?,
+    currentTotal: Double,
+): CumulativeDeltaResult<Double> {
+    if (previousBaseline == null) {
+        return CumulativeDeltaResult(nextBaseline = currentTotal, delta = 0.0)
+    }
+    return CumulativeDeltaResult(
+        nextBaseline = currentTotal,
+        delta = (currentTotal - previousBaseline).coerceAtLeast(0.0),
+    )
+}
+
+/**
+ * Computes a non-negative delta from a cumulative Health Services step counter.
+ * The first sample only establishes the baseline and yields a 0 delta.
+ */
+fun computeCumulativeDelta(
+    previousBaseline: Long?,
+    currentTotal: Long,
+): CumulativeDeltaResult<Long> {
+    if (previousBaseline == null) {
+        return CumulativeDeltaResult(nextBaseline = currentTotal, delta = 0L)
+    }
+    return CumulativeDeltaResult(
+        nextBaseline = currentTotal,
+        delta = (currentTotal - previousBaseline).coerceAtLeast(0L),
+    )
+}
+
 /**
  * [WorkoutTracker] backed by Wear OS Health Services [ExerciseClient] using
  * [ExerciseType.WALKING] and a health foreground service.
@@ -73,18 +112,18 @@ class HealthServicesWorkoutTracker(
 
             val distanceTotal = metrics.getData(DataType.DISTANCE_TOTAL)?.total
             val deltaDistance = if (distanceTotal != null) {
-                val prev = lastCumulativeDistanceMeters
-                lastCumulativeDistanceMeters = distanceTotal
-                if (prev == null) distanceTotal else (distanceTotal - prev).coerceAtLeast(0.0)
+                val result = computeCumulativeDelta(lastCumulativeDistanceMeters, distanceTotal)
+                lastCumulativeDistanceMeters = result.nextBaseline
+                result.delta
             } else {
                 0.0
             }
 
             val stepsTotal = metrics.getData(DataType.STEPS_TOTAL)?.total
             val deltaSteps = if (stepsTotal != null) {
-                val prev = lastCumulativeSteps
-                lastCumulativeSteps = stepsTotal
-                if (prev == null) stepsTotal else (stepsTotal - prev).coerceAtLeast(0L)
+                val result = computeCumulativeDelta(lastCumulativeSteps, stepsTotal)
+                lastCumulativeSteps = result.nextBaseline
+                result.delta
             } else {
                 0L
             }
