@@ -17,9 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.MaterialTheme
@@ -45,21 +47,25 @@ fun SummaryScreen(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             Text(
                 text = "Walk logged",
                 color = PulseStrideColors.primary,
-                style = MaterialTheme.typography.title3,
+                style = MaterialTheme.typography.title3.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
+                ),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = whenLabel,
                 color = PulseStrideColors.onSurfaceVariant,
-                style = MaterialTheme.typography.caption2,
+                style = MaterialTheme.typography.caption2.copy(
+                    fontSize = 9.5.sp,
+                    lineHeight = 11.sp,
+                ),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -70,11 +76,11 @@ fun SummaryScreen(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 MetricTile(
                     label = "DISTANCE",
@@ -93,7 +99,7 @@ fun SummaryScreen(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 MetricTile(
                     label = "AVG HR",
@@ -116,14 +122,19 @@ fun SummaryScreen(
             modifier = Modifier
                 .clip(CircleShape)
                 .background(PulseStrideColors.primary)
+                .semantics { role = Role.Button }
                 .clickable(onClick = onSave)
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "Save walk",
                 color = PulseStrideColors.onPrimary,
-                style = MaterialTheme.typography.button,
+                style = MaterialTheme.typography.button.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 maxLines = 1,
             )
         }
@@ -141,20 +152,23 @@ private fun RecoverySummaryPill(
             .clip(CircleShape)
             .background(PulseStrideColors.surfaceContainer)
             .border(1.dp, PulseStrideColors.outlineVariant, CircleShape)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             Text(
                 text = "Recovery to $targetRestBpm bpm",
                 color = PulseStrideColors.onSurfaceVariant,
-                style = MaterialTheme.typography.caption2,
+                style = MaterialTheme.typography.caption2.copy(
+                    fontSize = 9.5.sp,
+                    lineHeight = 11.sp,
+                    letterSpacing = 0.sp,
+                ),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = formatMmSs(recoverySec),
@@ -162,6 +176,8 @@ private fun RecoverySummaryPill(
                 style = MaterialTheme.typography.body2.copy(
                     fontFamily = FontFamily.Monospace,
                     fontFeatureSettings = "tnum",
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
                 ),
                 maxLines = 1,
             )
@@ -171,12 +187,16 @@ private fun RecoverySummaryPill(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(PulseStrideColors.secondaryContainer)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
                 Text(
                     text = "Met",
                     color = PulseStrideColors.onSecondaryContainer,
-                    style = MaterialTheme.typography.caption2.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.caption2.copy(
+                        fontSize = 9.5.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
                     maxLines = 1,
                 )
             }
@@ -194,21 +214,24 @@ private fun MetricTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(PulseStrideColors.surfaceContainerLow)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         Text(
             text = label,
             color = PulseStrideColors.onSurfaceVariant,
-            style = MaterialTheme.typography.caption2.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.caption2.copy(
+                fontSize = 8.5.sp,
+                lineHeight = 10.sp,
+                letterSpacing = 0.2.sp,
+            ),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         Row(
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = value,
@@ -216,6 +239,8 @@ private fun MetricTile(
                 style = MaterialTheme.typography.body2.copy(
                     fontFamily = FontFamily.Monospace,
                     fontFeatureSettings = "tnum",
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
                 ),
                 maxLines = 1,
             )
@@ -223,7 +248,10 @@ private fun MetricTile(
                 Text(
                     text = unit,
                     color = PulseStrideColors.onSurfaceVariant,
-                    style = MaterialTheme.typography.caption2.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.caption2.copy(
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                    ),
                     maxLines = 1,
                 )
             }
