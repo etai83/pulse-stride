@@ -50,7 +50,11 @@ data class WalkComparison(
     val cadence: MetricRank,
 )
 
-interface WalkRepository
+interface WalkRepository {
+    suspend fun save(session: WalkSession)
+    suspend fun all(): List<WalkSession>
+    fun observeAll(): Flow<List<WalkSession>>
+}
 
 interface SettingsRepository {
     val targetRestBpm: Flow<Int>
