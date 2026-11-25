@@ -18,6 +18,7 @@ class WorkoutSessionAccumulator(
     private val recoveryStateMachine = RecoveryStateMachine(initialTargetBpm)
 
     private var phase: WorkoutPhase = WorkoutPhase.IDLE
+    private var recoveryPaused: Boolean = false
     private var accumulatedActiveMs: Long = 0L
     private var activeSegmentStartMs: Long? = null
     private var totalActiveDistanceMeters: Double = 0.0
@@ -33,6 +34,7 @@ class WorkoutSessionAccumulator(
     @Synchronized
     fun startWalk(nowMs: Long) {
         phase = WorkoutPhase.ACTIVE
+        recoveryPaused = false
         accumulatedActiveMs = 0L
         activeSegmentStartMs = nowMs
         totalActiveDistanceMeters = 0.0
@@ -46,29 +48,52 @@ class WorkoutSessionAccumulator(
 
     @Synchronized
     fun pause(nowMs: Long) {
-        if (phase != WorkoutPhase.ACTIVE) return
-        accumulatedActiveMs = currentActiveMs(nowMs)
-        activeSegmentStartMs = null
-        phase = WorkoutPhase.PAUSED
-        _state.value = buildState(nowMs)
+        when (phase) {
+            WorkoutPhase.ACTIVE -> {
+                accumulatedActiveMs = currentActiveMs(nowMs)
+                activeSegmentStartMs = null
+                phase = WorkoutPhase.PAUSED
+                _state.value = buildState(nowMs)
+            }
+            WorkoutPhase.RECOVERING -> {
+                if (!recoveryPaused) {
+                    recoveryPaused = true
+                    recoveryStateMachine.pause(nowMs)
+                    _state.value = buildState(nowMs)
+                }
+            }
+            WorkoutPhase.IDLE, WorkoutPhase.PAUSED, WorkoutPhase.COMPLETED -> Unit
+        }
     }
 
     @Synchronized
     fun resume(nowMs: Long) {
-        if (phase != WorkoutPhase.PAUSED) return
-        activeSegmentStartMs = nowMs
-        phase = WorkoutPhase.ACTIVE
-        _state.value = buildState(nowMs)
+        when (phase) {
+            WorkoutPhase.PAUSED -> {
+                activeSegmentStartMs = nowMs
+                phase = WorkoutPhase.ACTIVE
+                _state.value = buildState(nowMs)
+            }
+            WorkoutPhase.RECOVERING -> {
+                if (recoveryPaused) {
+                    recoveryPaused = false
+                    recoveryStateMachine.resume(nowMs)
+                    _state.value = buildState(nowMs)
+                }
+            }
+            WorkoutPhase.IDLE, WorkoutPhase.ACTIVE, WorkoutPhase.COMPLETED -> Unit
+        }
     }
 
     @Synchronized
     fun endWalkToRecovery(nowMs: Long) {
-        if (phase != WorkoutPhase.ACTIVE && phase != WorkoutPhase.PAUSED) return
+        if (phase == WorkoutPhase.COMPLETED) return
         if (phase == WorkoutPhase.ACTIVE) {
             accumulatedActiveMs = currentActiveMs(nowMs)
             activeSegmentStartMs = null
         }
         phase = WorkoutPhase.RECOVERING
+        recoveryPaused = false
         recoveryStateMachine.start(nowMs)
         _state.value = buildState(nowMs)
     }
@@ -98,7 +123,9 @@ class WorkoutSessionAccumulator(
             }
             WorkoutPhase.RECOVERING -> {
                 currentHrBpm = hrBpm
-                recoveryStateMachine.onHeartRateSample(hrBpm, nowMs)
+                if (!recoveryPaused) {
+                    recoveryStateMachine.onHeartRateSample(hrBpm, nowMs)
+                }
                 _state.value = buildState(nowMs)
             }
             WorkoutPhase.IDLE, WorkoutPhase.PAUSED, WorkoutPhase.COMPLETED -> Unit
@@ -122,7 +149,9 @@ class WorkoutSessionAccumulator(
         when (phase) {
             WorkoutPhase.ACTIVE -> _state.value = buildState(nowMs)
             WorkoutPhase.RECOVERING -> {
-                recoveryStateMachine.onTick(nowMs)
+                if (!recoveryPaused) {
+                    recoveryStateMachine.onTick(nowMs)
+                }
                 _state.value = buildState(nowMs)
             }
             WorkoutPhase.IDLE, WorkoutPhase.PAUSED, WorkoutPhase.COMPLETED -> Unit
@@ -135,6 +164,7 @@ class WorkoutSessionAccumulator(
             accumulatedActiveMs = currentActiveMs(nowMs)
             activeSegmentStartMs = null
         }
+        recoveryPaused = false
         phase = WorkoutPhase.COMPLETED
         _state.value = buildState(nowMs)
     }
@@ -151,7 +181,9 @@ class WorkoutSessionAccumulator(
         } else {
             (totalActiveSteps.toDouble() / (activeSec.toDouble() / 60.0)).roundToInt()
         }
-        val recoverySnap = recoveryStateMachine.snapshot()
+        val recoverySnap = recoveryStateMachine.snapshot(
+            nowMs = if (phase == WorkoutPhase.RECOVERING && !recoveryPaused) nowMs else null,
+        )
         return LiveWorkoutState(
             phase = phase,
             activeDurationSec = activeSec,
@@ -163,6 +195,7 @@ class WorkoutSessionAccumulator(
             consecutiveAtTargetSec = recoverySnap.consecutiveAtTargetSec,
             targetRestBpm = recoverySnap.targetRestBpm,
             recoveryMet = recoverySnap.recoveryMet,
+            recoveryPaused = recoveryPaused,
         )
     }
 

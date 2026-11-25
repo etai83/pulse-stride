@@ -60,7 +60,7 @@ fun RecoveryScreen(
     val targetReached = state.recoveryMet ||
         (state.currentHrBpm in 1..state.targetRestBpm)
     val arcProgress = computeRecoveryProgress(state)
-    val isRunning = state.phase == WorkoutPhase.RECOVERING
+    val isRunning = state.phase == WorkoutPhase.RECOVERING && !state.recoveryPaused
 
     Box(
         modifier = Modifier

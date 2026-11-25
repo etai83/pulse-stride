@@ -34,6 +34,7 @@ data class LiveWorkoutState(
     val consecutiveAtTargetSec: Int,
     val targetRestBpm: Int,
     val recoveryMet: Boolean,
+    val recoveryPaused: Boolean = false,
 )
 
 data class MetricRank(

@@ -20,19 +20,41 @@ class RecoveryStateMachine(
     )
 
     private var targetRestBpm: Int = clampTargetBpm(initialTargetBpm)
-    private var recoveryStartMs: Long? = null
-    private var lastTimestampMs: Long? = null
+    private var accumulatedElapsedMs: Long = 0L
+    private var activeSegmentStartMs: Long? = null
+    private var paused: Boolean = false
     private var streakStartMs: Long? = null
     private var lastValidHrBpm: Int = 0
     private var recoveryMet: Boolean = false
     private var consecutiveAtTargetSec: Int = 0
 
     fun start(nowMs: Long) {
-        recoveryStartMs = nowMs
-        lastTimestampMs = nowMs
+        accumulatedElapsedMs = 0L
+        activeSegmentStartMs = nowMs
+        paused = false
         streakStartMs = null
         lastValidHrBpm = 0
         recoveryMet = false
+        consecutiveAtTargetSec = 0
+    }
+
+    fun pause(nowMs: Long) {
+        if (paused) return
+        val start = activeSegmentStartMs
+        if (start != null) {
+            accumulatedElapsedMs += (nowMs - start).coerceAtLeast(0L)
+            activeSegmentStartMs = null
+        }
+        paused = true
+        streakStartMs = null
+        consecutiveAtTargetSec = 0
+    }
+
+    fun resume(nowMs: Long) {
+        if (!paused) return
+        paused = false
+        activeSegmentStartMs = nowMs
+        streakStartMs = null
         consecutiveAtTargetSec = 0
     }
 
@@ -46,17 +68,19 @@ class RecoveryStateMachine(
     }
 
     fun onHeartRateSample(hrBpm: Int, timestampMs: Long): Snapshot {
-        val start = recoveryStartMs ?: return snapshot()
-        val effectiveTimeMs = maxOf(timestampMs, start)
-        lastTimestampMs = maxOf(lastTimestampMs ?: effectiveTimeMs, effectiveTimeMs)
-
-        if (hrBpm <= 0) {
+        val segStart = activeSegmentStartMs
+        if (segStart == null || paused) {
             return snapshot()
+        }
+
+        val effectiveTimeMs = maxOf(timestampMs, segStart)
+        if (hrBpm <= 0) {
+            return snapshot(nowMs = effectiveTimeMs)
         }
 
         lastValidHrBpm = hrBpm
         if (recoveryMet) {
-            return snapshot()
+            return snapshot(nowMs = effectiveTimeMs)
         }
 
         if (hrBpm <= targetRestBpm) {
@@ -71,26 +95,25 @@ class RecoveryStateMachine(
             consecutiveAtTargetSec = 0
         }
 
-        return snapshot()
+        return snapshot(nowMs = effectiveTimeMs)
     }
 
     fun onTick(timestampMs: Long): Snapshot {
-        val start = recoveryStartMs ?: return snapshot()
-        val effectiveTimeMs = maxOf(timestampMs, start)
-        lastTimestampMs = maxOf(lastTimestampMs ?: effectiveTimeMs, effectiveTimeMs)
-        return snapshot()
+        if (paused || activeSegmentStartMs == null) {
+            return snapshot()
+        }
+        return snapshot(nowMs = timestampMs)
     }
 
-    fun snapshot(): Snapshot {
-        val start = recoveryStartMs
-        val elapsedSec = if (start == null) {
-            0L
+    fun snapshot(nowMs: Long? = null): Snapshot {
+        val segStart = activeSegmentStartMs
+        val elapsedMs = if (segStart != null && nowMs != null && !paused) {
+            accumulatedElapsedMs + (nowMs - segStart).coerceAtLeast(0L)
         } else {
-            val end = lastTimestampMs ?: start
-            ((end - start).coerceAtLeast(0L)) / 1000L
+            accumulatedElapsedMs
         }
         return Snapshot(
-            recoveryElapsedSec = elapsedSec,
+            recoveryElapsedSec = elapsedMs / 1000L,
             consecutiveAtTargetSec = consecutiveAtTargetSec,
             targetRestBpm = targetRestBpm,
             recoveryMet = recoveryMet,

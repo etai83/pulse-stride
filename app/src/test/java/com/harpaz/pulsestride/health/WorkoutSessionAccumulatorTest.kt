@@ -88,4 +88,78 @@ class WorkoutSessionAccumulatorTest {
         tracker.finish()
         assertEquals(WorkoutPhase.COMPLETED, tracker.state.value.phase)
     }
+
+    @Test
+    fun `pause during recovery freezes elapsed time across time advance then resume continues`() = runTest {
+        val tracker = FakeWorkoutTracker(initialTargetBpm = 75, initialTimeMs = 0L)
+        tracker.startWalk()
+        tracker.advanceTimeMs(30_000L)
+
+        tracker.endWalkToRecovery()
+        assertEquals(WorkoutPhase.RECOVERING, tracker.state.value.phase)
+        assertFalse(tracker.state.value.recoveryPaused)
+
+        tracker.advanceTimeMs(5_000L)
+        assertEquals(5L, tracker.state.value.recoveryElapsedSec)
+
+        tracker.pause()
+        assertEquals(WorkoutPhase.RECOVERING, tracker.state.value.phase)
+        assertTrue(tracker.state.value.recoveryPaused)
+
+        // Advance time and emit target HR while recoveryPaused:
+        // live bpm updates, but elapsedSec, streak, and recoveryMet remain frozen.
+        tracker.advanceTimeMs(10_000L)
+        tracker.emitHeartRate(70)
+        tracker.advanceTimeMs(4_000L)
+        tracker.emitHeartRate(70)
+
+        val pausedRecovery = tracker.state.value
+        assertEquals(70, pausedRecovery.currentHrBpm)
+        assertEquals(5L, pausedRecovery.recoveryElapsedSec)
+        assertEquals(0, pausedRecovery.consecutiveAtTargetSec)
+        assertFalse(pausedRecovery.recoveryMet)
+
+        tracker.resume()
+        assertEquals(WorkoutPhase.RECOVERING, tracker.state.value.phase)
+        assertFalse(tracker.state.value.recoveryPaused)
+        assertEquals(5L, tracker.state.value.recoveryElapsedSec)
+
+        tracker.emitHeartRate(70)
+        tracker.advanceTimeMs(3_000L)
+        tracker.emitHeartRate(70)
+
+        val resumedRecovery = tracker.state.value
+        assertEquals(8L, resumedRecovery.recoveryElapsedSec)
+        assertTrue(resumedRecovery.recoveryMet)
+    }
+
+    @Test
+    fun `replay from RECOVERING resets recovery elapsed and recoveryMet without changing walk metrics`() = runTest {
+        val tracker = FakeWorkoutTracker(initialTargetBpm = 75, initialTimeMs = 0L)
+        tracker.startWalk()
+        tracker.emitHeartRate(140)
+        tracker.addSteps(180)
+        tracker.addDistanceMiles(0.75)
+        tracker.advanceTimeMs(90_000L)
+
+        tracker.endWalkToRecovery()
+        tracker.emitHeartRate(70)
+        tracker.advanceTimeMs(4_000L)
+        tracker.emitHeartRate(70)
+        assertTrue(tracker.state.value.recoveryMet)
+        assertEquals(4L, tracker.state.value.recoveryElapsedSec)
+
+        // Replay via endWalkToRecovery() while already RECOVERING
+        tracker.endWalkToRecovery()
+        val replayed = tracker.state.value
+        assertEquals(WorkoutPhase.RECOVERING, replayed.phase)
+        assertFalse(replayed.recoveryPaused)
+        assertFalse(replayed.recoveryMet)
+        assertEquals(0L, replayed.recoveryElapsedSec)
+        assertEquals(0, replayed.consecutiveAtTargetSec)
+        assertEquals(90L, replayed.activeDurationSec)
+        assertEquals(0.75, replayed.distanceMiles, 1e-6)
+        assertEquals(140, replayed.avgHrBpm)
+        assertEquals(120, replayed.avgCadenceSpm)
+    }
 }

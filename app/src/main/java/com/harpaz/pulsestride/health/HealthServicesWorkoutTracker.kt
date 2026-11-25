@@ -18,6 +18,7 @@ import androidx.health.services.client.resumeExercise
 import androidx.health.services.client.startExercise
 import com.harpaz.pulsestride.model.LiveWorkoutState
 import com.harpaz.pulsestride.model.SettingsRepository
+import com.harpaz.pulsestride.model.WorkoutPhase
 import com.harpaz.pulsestride.model.WorkoutTracker
 import com.harpaz.pulsestride.service.WorkoutForegroundService
 import kotlinx.coroutines.CoroutineScope
@@ -133,12 +134,16 @@ class HealthServicesWorkoutTracker(
     }
 
     override suspend fun pause() {
-        exerciseClient.pauseExercise()
+        if (state.value.phase == WorkoutPhase.ACTIVE) {
+            exerciseClient.pauseExercise()
+        }
         accumulator.pause(clock.elapsedRealtimeMs())
     }
 
     override suspend fun resume() {
-        exerciseClient.resumeExercise()
+        if (state.value.phase == WorkoutPhase.PAUSED) {
+            exerciseClient.resumeExercise()
+        }
         accumulator.resume(clock.elapsedRealtimeMs())
     }
 

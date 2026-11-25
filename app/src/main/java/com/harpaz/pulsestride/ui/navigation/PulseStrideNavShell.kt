@@ -3,7 +3,6 @@ package com.harpaz.pulsestride.ui.navigation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -19,13 +18,13 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.harpaz.pulsestride.data.WalkRanking
 import com.harpaz.pulsestride.model.SettingsRepository
+import com.harpaz.pulsestride.model.WorkoutPhase
 import com.harpaz.pulsestride.ui.AppContainer
 import com.harpaz.pulsestride.ui.active.ActiveWalkScreen
 import com.harpaz.pulsestride.ui.history.HistoryScreen
 import com.harpaz.pulsestride.ui.recovery.RecoveryScreen
 import com.harpaz.pulsestride.ui.summary.SummaryScreen
 import com.harpaz.pulsestride.ui.theme.PulseStrideColors
-import com.harpaz.pulsestride.ui.theme.WatchSafeInset
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -65,8 +64,7 @@ fun PulseStrideNavShell(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(PulseStrideColors.background)
-            .padding(WatchSafeInset),
+            .background(PulseStrideColors.background),
     ) {
         SwipeDismissableNavHost(
             navController = navController,
@@ -75,21 +73,20 @@ fun PulseStrideNavShell(
             composable(PulseStrideRoute.ActiveWalk.route) {
                 ActiveWalkScreen(
                     state = workoutState,
-                    clockText = clockText,
+                    clock = clockText,
                     onStart = {
                         scope.launch {
                             appContainer.markWalkStarted()
                             appContainer.workoutTracker.startWalk()
                         }
                     },
-                    onPause = {
+                    onPauseResume = {
                         scope.launch {
-                            appContainer.workoutTracker.pause()
-                        }
-                    },
-                    onResume = {
-                        scope.launch {
-                            appContainer.workoutTracker.resume()
+                            if (workoutState.phase == WorkoutPhase.PAUSED) {
+                                appContainer.workoutTracker.resume()
+                            } else {
+                                appContainer.workoutTracker.pause()
+                            }
                         }
                     },
                     onEnd = {
@@ -117,14 +114,25 @@ fun PulseStrideNavShell(
 
                 RecoveryScreen(
                     state = workoutState,
-                    draftTargetBpm = draftTargetBpm,
-                    onAdjustTargetBpm = { delta ->
-                        draftTargetBpm = (draftTargetBpm + delta).coerceIn(
-                            SettingsRepository.MIN_TARGET_BPM,
-                            SettingsRepository.MAX_TARGET_BPM,
-                        )
+                    clock = clockText,
+                    onReplay = {
+                        scope.launch {
+                            appContainer.workoutTracker.endWalkToRecovery()
+                        }
                     },
-                    onSetTarget = {
+                    onPauseStart = {
+                        scope.launch {
+                            when {
+                                workoutState.recoveryPaused -> appContainer.workoutTracker.resume()
+                                workoutState.phase == WorkoutPhase.RECOVERING -> appContainer.workoutTracker.pause()
+                                else -> appContainer.workoutTracker.endWalkToRecovery()
+                            }
+                        }
+                    },
+                    onTargetDraft = { bpm ->
+                        draftTargetBpm = bpm
+                    },
+                    onConfirmTarget = {
                         val target = draftTargetBpm.coerceIn(
                             SettingsRepository.MIN_TARGET_BPM,
                             SettingsRepository.MAX_TARGET_BPM,
@@ -134,31 +142,19 @@ fun PulseStrideNavShell(
                             appContainer.settingsRepository.setTargetRestBpm(target)
                         }
                     },
-                    onReplay = {
-                        // WorkoutTracker has no separate replay method; replay uses endWalkToRecovery().
-                        scope.launch {
-                            appContainer.workoutTracker.endWalkToRecovery()
-                        }
-                    },
-                    onOpenSummary = if (workoutState.recoveryMet) {
-                        {
-                            appContainer.captureEndedSession(workoutState)
-                            navController.navigate(PulseStrideRoute.Summary.route) {
-                                launchSingleTop = true
-                            }
-                        }
-                    } else {
-                        null
-                    },
                 )
             }
 
             composable(PulseStrideRoute.Summary.route) {
                 val session = appContainer.pendingEndedSession
                     ?: appContainer.buildWalkSession(workoutState)
+                val whenLabel = remember(session.endedAtMs) {
+                    formatWhenLabel(session.endedAtMs)
+                }
 
                 SummaryScreen(
                     session = session,
+                    whenLabel = whenLabel,
                     onSave = {
                         scope.launch {
                             appContainer.walkRepository.save(session)
@@ -175,21 +171,17 @@ fun PulseStrideNavShell(
             composable(PulseStrideRoute.History.route) {
                 val walks by appContainer.walkRepository.observeAll()
                     .collectAsState(initial = emptyList())
-                val comparison = remember(walks) {
-                    walks.firstOrNull()?.let { newest ->
-                        WalkRanking.compare(newest, walks)
-                    }
+                val latest = remember(walks) {
+                    walks.maxByOrNull { it.endedAtMs }
+                }
+                val comparison = remember(latest, walks) {
+                    latest?.let { WalkRanking.compare(it, walks) }
                 }
 
                 HistoryScreen(
+                    latest = latest,
+                    comparison = comparison,
                     walks = walks,
-                    latestComparison = comparison,
-                    onStartNewWalk = {
-                        navController.popBackStack(
-                            PulseStrideRoute.ActiveWalk.route,
-                            inclusive = false,
-                        )
-                    },
                 )
             }
         }
@@ -198,3 +190,6 @@ fun PulseStrideNavShell(
 
 private fun formatLocalHhMm(): String =
     SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+private fun formatWhenLabel(endedAtMs: Long): String =
+    SimpleDateFormat("MMM d • h:mm a", Locale.getDefault()).format(Date(endedAtMs))
