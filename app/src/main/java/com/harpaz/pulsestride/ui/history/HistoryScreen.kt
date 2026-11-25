@@ -61,7 +61,7 @@ fun HistoryScreen(
             .background(PulseStrideColors.surface)
             .padding(WatchSafeInset),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         TabSwitcher(
             activeTab = activeTab,
@@ -149,17 +149,20 @@ private fun TabPill(
             .clip(CircleShape)
             .background(if (selected) PulseStrideColors.primary else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             color = if (selected) PulseStrideColors.onPrimary else PulseStrideColors.onSurfaceVariant,
             style = MaterialTheme.typography.caption2.copy(
+                fontSize = 9.5.sp,
+                lineHeight = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFeatureSettings = "tnum",
             ),
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -172,7 +175,7 @@ private fun CompareContent(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         RecoveryCompareCard(
             recoverySec = latest.recoverySec,
@@ -181,7 +184,7 @@ private fun CompareContent(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             CategoryRankCard(
                 label = "Dist",
@@ -203,7 +206,7 @@ private fun CompareContent(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             CategoryRankCard(
                 label = "Avg HR",
@@ -233,56 +236,65 @@ private fun RecoveryCompareCard(
     val deltaSec = rank.deltaFromMean.roundToLong()
     val deltaText = if (deltaSec >= 0L) "+${deltaSec}s" else "${deltaSec}s"
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(PulseStrideColors.surfaceContainerLow)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = "HR recovery",
                 color = PulseStrideColors.tertiary,
-                style = MaterialTheme.typography.caption2.copy(fontSize = 10.sp),
+                style = MaterialTheme.typography.caption2.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    letterSpacing = 0.sp,
+                ),
                 maxLines = 1,
+                softWrap = false,
             )
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = formatMmSs(recoverySec),
-                    color = PulseStrideColors.onSurface,
-                    style = MaterialTheme.typography.body2.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontFeatureSettings = "tnum",
-                        fontSize = 14.sp,
-                    ),
-                    maxLines = 1,
-                )
-                Text(
-                    text = "$deltaText vs avg",
-                    color = PulseStrideColors.onSurfaceVariant,
-                    style = MaterialTheme.typography.caption1.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontFeatureSettings = "tnum",
-                        fontSize = 11.sp,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            RankBadge(
+                text = "#${rank.rank} / ${rank.total}",
+                highlighted = true,
+            )
         }
-        RankBadge(
-            text = "#${rank.rank} / ${rank.total}",
-            highlighted = true,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = formatMmSs(recoverySec),
+                color = PulseStrideColors.onSurface,
+                style = MaterialTheme.typography.body2.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = "tnum",
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
+                ),
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                text = "$deltaText vs avg",
+                color = PulseStrideColors.onSurfaceVariant,
+                style = MaterialTheme.typography.caption1.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = "tnum",
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                ),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -297,10 +309,10 @@ private fun CategoryRankCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(PulseStrideColors.surfaceContainerLow)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -310,9 +322,13 @@ private fun CategoryRankCard(
             Text(
                 text = label,
                 color = labelColor,
-                style = MaterialTheme.typography.caption2.copy(fontSize = 10.sp),
+                style = MaterialTheme.typography.caption2.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    letterSpacing = 0.sp,
+                ),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
             )
             RankBadge(
                 text = "#${rank.rank}",
@@ -326,9 +342,11 @@ private fun CategoryRankCard(
                 fontFamily = FontFamily.Monospace,
                 fontFeatureSettings = "tnum",
                 fontWeight = FontWeight.SemiBold,
+                fontSize = 11.5.sp,
+                lineHeight = 13.sp,
             ),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
         )
     }
 }
@@ -348,7 +366,7 @@ private fun RankBadge(
                     PulseStrideColors.surfaceContainerHigh
                 },
             )
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+            .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {
         Text(
             text = text,
@@ -358,11 +376,14 @@ private fun RankBadge(
                 PulseStrideColors.onSurface
             },
             style = MaterialTheme.typography.caption2.copy(
-                fontSize = 10.sp,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 fontFeatureSettings = "tnum",
+                letterSpacing = 0.sp,
             ),
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
