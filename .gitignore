@@ -9,3 +9,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Personal health data produced by tools/takeout_import.py
+takeout_walks*.json
+/phone/build
+__pycache__/

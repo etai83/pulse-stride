@@ -10,7 +10,7 @@ object WalkRanking {
         allIncludingLatest: List<WalkSession>,
     ): WalkComparison {
         if (allIncludingLatest.isEmpty()) {
-            val empty = MetricRank(rank = 0, total = 0, deltaFromMean = 0.0)
+            val empty = MetricRank.NotApplicable
             return WalkComparison(
                 recovery = empty,
                 distance = empty,
@@ -21,7 +21,13 @@ object WalkRanking {
         }
 
         return WalkComparison(
-            recovery = rankMetric(latest, allIncludingLatest, lowerIsBetter = true) {
+            // Recovery only exists for walks PulseStride recorded; imported Google walks are n/a.
+            recovery = rankMetric(
+                latest,
+                allIncludingLatest,
+                lowerIsBetter = true,
+                include = { !it.isImported },
+            ) {
                 it.recoverySec.toDouble()
             },
             distance = rankMetric(latest, allIncludingLatest, lowerIsBetter = false) {
@@ -30,10 +36,21 @@ object WalkRanking {
             duration = rankMetric(latest, allIncludingLatest, lowerIsBetter = false) {
                 it.activeDurationSec.toDouble()
             },
-            avgHr = rankMetric(latest, allIncludingLatest, lowerIsBetter = true) {
+            // Imported walks may have no heart rate or steps (stored as 0): leave them out.
+            avgHr = rankMetric(
+                latest,
+                allIncludingLatest,
+                lowerIsBetter = true,
+                include = { !it.isImported || it.avgHrBpm > 0 },
+            ) {
                 it.avgHrBpm.toDouble()
             },
-            cadence = rankMetric(latest, allIncludingLatest, lowerIsBetter = false) {
+            cadence = rankMetric(
+                latest,
+                allIncludingLatest,
+                lowerIsBetter = false,
+                include = { !it.isImported || it.avgCadenceSpm > 0 },
+            ) {
                 it.avgCadenceSpm.toDouble()
             },
         )
@@ -43,16 +60,20 @@ object WalkRanking {
         latest: WalkSession,
         all: List<WalkSession>,
         lowerIsBetter: Boolean,
+        include: (WalkSession) -> Boolean = { true },
         selector: (WalkSession) -> Double,
     ): MetricRank {
+        if (!include(latest)) return MetricRank.NotApplicable
+        val pool = all.filter(include)
+        if (pool.isEmpty()) return MetricRank.NotApplicable
         val latestValue = selector(latest)
-        val total = all.size
+        val total = pool.size
         val betterCount = if (lowerIsBetter) {
-            all.count { selector(it) < latestValue }
+            pool.count { selector(it) < latestValue }
         } else {
-            all.count { selector(it) > latestValue }
+            pool.count { selector(it) > latestValue }
         }
-        val mean = all.sumOf(selector) / total.toDouble()
+        val mean = pool.sumOf(selector) / total.toDouble()
         return MetricRank(
             rank = betterCount + 1,
             total = total,

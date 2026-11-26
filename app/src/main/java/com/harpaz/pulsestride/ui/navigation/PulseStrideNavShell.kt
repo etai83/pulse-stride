@@ -172,7 +172,10 @@ fun PulseStrideNavShell(
                 val walks by appContainer.walkRepository.observeAll()
                     .collectAsState(initial = emptyList())
                 val latest = remember(walks) {
-                    walks.maxByOrNull { it.endedAtMs }
+                    // Compare tab focuses on PulseStride-recorded walks (they have recovery);
+                    // fall back to the newest imported Google walk if there are none.
+                    walks.filter { !it.isImported }.maxByOrNull { it.endedAtMs }
+                        ?: walks.maxByOrNull { it.endedAtMs }
                 }
                 val comparison = remember(latest, walks) {
                     latest?.let { WalkRanking.compare(it, walks) }

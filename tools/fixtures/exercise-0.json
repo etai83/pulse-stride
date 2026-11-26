@@ -1,0 +1,18 @@
+[
+  {"logId": 1, "activityName": "Walk", "activityTypeId": 90013, "averageHeartRate": 104,
+   "calories": 180, "distance": 3.1, "distanceUnit": "Kilometer", "duration": 1860000,
+   "activeDuration": 1800000, "steps": 3960, "startTime": "11/20/26 04:30:00", "logType": "auto_detected"},
+  {"logId": 2, "activityName": "Walk", "activityTypeId": 90013, "averageHeartRate": 101,
+   "distance": 3.0, "distanceUnit": "Kilometer", "duration": 1800000, "steps": 3800,
+   "startTime": "11/20/26 04:31:00", "logType": "tracker"},
+  {"logId": 3, "activityName": "Walk", "activityTypeId": 90013, "averageHeartRate": 99,
+   "distance": 1.2, "distanceUnit": "Mile", "duration": 1500000, "steps": 3000,
+   "startTime": "11/21/26 15:00:00", "logType": "auto_detected"},
+  {"logId": 4, "activityName": "Walk", "activityTypeId": 90013, "distance": 0.4,
+   "distanceUnit": "Kilometer", "duration": 300000, "steps": 500,
+   "startTime": "11/22/26 05:00:00", "logType": "auto_detected"},
+  {"logId": 5, "activityName": "Run", "activityTypeId": 90009, "distance": 5.0,
+   "distanceUnit": "Kilometer", "duration": 1800000, "startTime": "11/23/26 05:00:00"},
+  {"logId": 6, "activityName": "Hike", "activityTypeId": 90012, "distance": 5.0,
+   "distanceUnit": "Kilometer", "duration": 3600000, "startTime": "11/24/26 05:00:00"}
+]

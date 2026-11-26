@@ -38,6 +38,19 @@
             android:name=".service.WorkoutForegroundService"
             android:exported="false"
             android:foregroundServiceType="health" />
+
+        <!-- Receives Google walks from the phone companion (:phone) over the Data Layer. -->
+        <service
+            android:name=".sync.WalkDataLayerListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/pulsestride/walks"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

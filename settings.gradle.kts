@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "PulseStride"
 include(":app")
+include(":phone")
