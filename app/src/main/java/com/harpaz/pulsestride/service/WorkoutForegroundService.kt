@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.util.Log
 
 /**
  * Foreground service with type=health that keeps ExerciseClient callbacks alive
@@ -36,11 +37,20 @@ class WorkoutForegroundService : Service() {
             .setOngoing(true)
             .build()
 
-        startForeground(
-            NOTIFICATION_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH,
-        )
+        // Starting a health-type foreground service throws a SecurityException when the
+        // runtime permissions (ACTIVITY_RECOGNITION / BODY_SENSORS) were not granted.
+        // Never crash the app for that: stop the service instead.
+        try {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH,
+            )
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Cannot start health foreground service, permission missing", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -57,6 +67,7 @@ class WorkoutForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "WorkoutFgService"
         private const val CHANNEL_ID = "pulsestride_workout"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_START = "com.harpaz.pulsestride.action.START_WORKOUT"
