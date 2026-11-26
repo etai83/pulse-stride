@@ -55,4 +55,5 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
 
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
 }

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,18 +41,34 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private val store by lazy { SyncedWalkStore(applicationContext) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val isRationale = intent?.action == "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" ||
             intent?.action == "android.intent.action.VIEW_PERMISSION_USAGE"
         setContent {
             MaterialTheme {
-                if (isRationale) PrivacyScreen() else SyncScreen()
+                if (isRationale) PrivacyScreen() else AppRoot(store)
             }
         }
+    }
+}
+
+/** Two screens: the sync screen and the read-only analysis of what was last synced. */
+@Composable
+private fun AppRoot(store: SyncedWalkStore) {
+    var onAnalysis by rememberSaveable { mutableStateOf(false) }
+    if (onAnalysis) {
+        BackHandler { onAnalysis = false }
+        AnalysisScreen(store = store, onBack = { onAnalysis = false })
+    } else {
+        SyncScreen(store = store, onViewAnalysis = { onAnalysis = true })
     }
 }
 
@@ -69,7 +87,7 @@ private fun PrivacyScreen() {
 }
 
 @Composable
-private fun SyncScreen() {
+private fun SyncScreen(store: SyncedWalkStore, onViewAnalysis: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.of("Asia/Jerusalem") }
@@ -91,6 +109,7 @@ private fun SyncScreen() {
                         Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata")),
                     )
                 }) { Text("Get Health Connect") }
+                OutlinedButton(onClick = onViewAnalysis) { Text("View analysis") }
             }
         }
         return
@@ -105,6 +124,8 @@ private fun SyncScreen() {
     ) { result -> granted = result }
 
     LaunchedEffect(Unit) { granted = runCatching { reader.grantedPermissions() }.getOrDefault(emptySet()) }
+    var storedCount by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(Unit) { storedCount = withContext(Dispatchers.IO) { store.load().walks.size } }
 
     val hasRequired = granted.containsAll(HealthConnectWalkReader.REQUIRED_PERMISSIONS)
     val hasHistory = HealthConnectWalkReader.HISTORY_PERMISSION in granted
@@ -151,6 +172,11 @@ private fun SyncScreen() {
                             val options = WalkFilterOptions(morningOnly = morningOnly, zone = zone)
                             val result = reader.readWalks(monthsBack, options)
                             lastWalks = result.walks
+                            // Save what was read so the analysis works offline and after restarts.
+                            withContext(Dispatchers.IO) {
+                                store.replace(result.walks, SyncMeta(System.currentTimeMillis(), monthsBack, morningOnly))
+                            }
+                            storedCount = result.walks.size
                             val watches = sender.connectedWatchNames()
                             status = if (result.walks.isEmpty()) {
                                 "No matching walks (${result.walkingSessionsFound} walking sessions since " +
@@ -172,6 +198,12 @@ private fun SyncScreen() {
             ) { Text("Sync walks to watch") }
 
             if (status.isNotEmpty()) Text(status)
+
+            OutlinedButton(onClick = onViewAnalysis, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    if (storedCount > 0) "View analysis ($storedCount synced walks)" else "View analysis",
+                )
+            }
 
             LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(lastWalks.reversed(), key = { it.id }) { walk ->
