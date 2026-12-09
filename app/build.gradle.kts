@@ -65,6 +65,11 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.health.services.client)
+    implementation(libs.androidx.wear.tiles)
+    implementation(libs.androidx.wear.protolayout)
+    implementation(libs.androidx.concurrent.futures)
+    implementation(libs.guava.listenablefuture)
+    implementation(libs.androidx.wear)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)

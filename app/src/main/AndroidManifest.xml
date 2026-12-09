@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:allowBackup="true"
@@ -38,6 +40,21 @@
             android:name=".service.WorkoutForegroundService"
             android:exported="false"
             android:foregroundServiceType="health" />
+
+        <!-- "PulseStride Cadence" tile (add it from the watch's tiles carousel). -->
+        <service
+            android:name=".tile.CadenceTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_heart"
+            android:label="@string/tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/tile_preview" />
+        </service>
 
         <!-- Receives Google walks from the phone companion (:phone) over the Data Layer. -->
         <service

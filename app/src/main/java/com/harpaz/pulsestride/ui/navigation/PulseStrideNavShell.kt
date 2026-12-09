@@ -47,6 +47,9 @@ enum class PulseStrideRoute(val route: String) {
 fun PulseStrideNavShell(
     appContainer: AppContainer,
     startDestination: String = PulseStrideRoute.ActiveWalk.route,
+    startWalkRequests: Int = 0,
+    isAmbient: Boolean = false,
+    ambientTick: Int = 0,
 ) {
     val navController = rememberSwipeDismissableNavController()
     val scope = rememberCoroutineScope()
@@ -86,6 +89,17 @@ fun PulseStrideNavShell(
         }
     }
 
+    // Tile tap with no walk running: start one (asking for permissions if needed).
+    LaunchedEffect(startWalkRequests) {
+        if (startWalkRequests > 0 && workoutState.phase == WorkoutPhase.IDLE) {
+            if (WorkoutPermissions.hasRequired(context)) {
+                startWalkSafely()
+            } else {
+                permissionLauncher.launch(WorkoutPermissions.all)
+            }
+        }
+    }
+
     val persistedTargetBpm by appContainer.settingsRepository.targetRestBpm
         .collectAsState(initial = SettingsRepository.DEFAULT_TARGET_BPM)
 
@@ -114,6 +128,8 @@ fun PulseStrideNavShell(
                 ActiveWalkScreen(
                     state = workoutState,
                     clock = clockText,
+                    isAmbient = isAmbient,
+                    ambientTick = ambientTick,
                     onStart = {
                         if (WorkoutPermissions.hasRequired(context)) {
                             startWalkSafely()

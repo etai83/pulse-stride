@@ -1,6 +1,9 @@
 package com.harpaz.pulsestride.model
 
+import com.harpaz.pulsestride.cadence.CadenceSnapshot
+import com.harpaz.pulsestride.cadence.CadenceZones
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -61,6 +64,8 @@ data class LiveWorkoutState(
     val targetRestBpm: Int,
     val recoveryMet: Boolean,
     val recoveryPaused: Boolean = false,
+    /** Live cadence engine output (rolling SPM, zone, In Zone %, BPM lock). */
+    val cadence: CadenceSnapshot = CadenceSnapshot(),
 )
 
 data class MetricRank(
@@ -109,6 +114,10 @@ interface SettingsRepository {
     val targetRestBpm: Flow<Int>
     suspend fun setTargetRestBpm(bpm: Int)
 
+    /** Optimal cadence window (PRD 3.2, adjustable 90..135 SPM). */
+    val cadenceZones: Flow<CadenceZones> get() = flowOf(CadenceZones())
+    suspend fun setCadenceZones(zones: CadenceZones) = Unit
+
     companion object {
         const val DEFAULT_TARGET_BPM = 75
         const val MIN_TARGET_BPM = 50
@@ -124,4 +133,5 @@ interface WorkoutTracker {
     suspend fun endWalkToRecovery()
     suspend fun updateTargetBpm(bpm: Int)
     suspend fun finish()
+    suspend fun updateCadenceZones(zones: CadenceZones) = Unit
 }

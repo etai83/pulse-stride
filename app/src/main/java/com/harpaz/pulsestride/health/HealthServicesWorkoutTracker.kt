@@ -16,6 +16,8 @@ import androidx.health.services.client.endExercise
 import androidx.health.services.client.pauseExercise
 import androidx.health.services.client.resumeExercise
 import androidx.health.services.client.startExercise
+import com.harpaz.pulsestride.cadence.CadenceEvent
+import com.harpaz.pulsestride.cadence.CadenceZones
 import com.harpaz.pulsestride.model.LiveWorkoutState
 import com.harpaz.pulsestride.model.SettingsRepository
 import com.harpaz.pulsestride.model.WorkoutPhase
@@ -128,6 +130,9 @@ class HealthServicesWorkoutTracker(
                 0L
             }
 
+            if (deltaSteps > 0L && android.util.Log.isLoggable(TAG, android.util.Log.DEBUG)) {
+                android.util.Log.d(TAG, "steps batch +$deltaSteps at $nowMs")
+            }
             if (deltaDistance > 0.0 || deltaSteps > 0L) {
                 accumulator.onActiveDelta(deltaDistance, deltaSteps, nowMs)
             }
@@ -197,6 +202,14 @@ class HealthServicesWorkoutTracker(
         accumulator.endWalkToRecovery(clock.elapsedRealtimeMs())
     }
 
+    fun setCadenceEventListener(listener: ((CadenceEvent) -> Unit)?) {
+        accumulator.cadenceEventListener = listener
+    }
+
+    override suspend fun updateCadenceZones(zones: CadenceZones) {
+        accumulator.updateCadenceZones(zones, clock.elapsedRealtimeMs())
+    }
+
     override suspend fun updateTargetBpm(bpm: Int) {
         accumulator.updateTargetBpm(bpm)
     }
@@ -212,5 +225,6 @@ class HealthServicesWorkoutTracker(
 
     private companion object {
         const val TICK_INTERVAL_MS = 1_000L
+        const val TAG = "PulseStrideCadence"
     }
 }

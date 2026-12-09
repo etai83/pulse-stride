@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">PulseStride</string>
+    <string name="tile_label">PulseStride Cadence</string>
 </resources>

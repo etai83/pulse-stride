@@ -1,5 +1,7 @@
 package com.harpaz.pulsestride.health
 
+import com.harpaz.pulsestride.cadence.CadenceEvent
+import com.harpaz.pulsestride.cadence.CadenceZones
 import com.harpaz.pulsestride.model.LiveWorkoutState
 import com.harpaz.pulsestride.model.SettingsRepository
 import com.harpaz.pulsestride.model.WorkoutTracker
@@ -33,6 +35,14 @@ class FakeWorkoutTracker(
 
     override suspend fun endWalkToRecovery() {
         accumulator.endWalkToRecovery(nowMs)
+    }
+
+    fun setCadenceEventListener(listener: ((CadenceEvent) -> Unit)?) {
+        accumulator.cadenceEventListener = listener
+    }
+
+    override suspend fun updateCadenceZones(zones: CadenceZones) {
+        accumulator.updateCadenceZones(zones, nowMs)
     }
 
     override suspend fun updateTargetBpm(bpm: Int) {

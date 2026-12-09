@@ -14,13 +14,32 @@ import com.harpaz.pulsestride.model.WorkoutTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import com.harpaz.pulsestride.cadence.CadenceHaptics
+import com.harpaz.pulsestride.health.WorkoutSessionAccumulator
+import com.harpaz.pulsestride.tile.CadenceTileUpdater
+import com.harpaz.pulsestride.tile.LiveWorkoutStore
 
 /**
- * Manual dependency container for PulseStride.
+ * Manual dependency container for PulseStride. One per process ([get]) so the running
+ * workout survives activity recreation and is shared with the cadence tile.
  */
 class AppContainer(
     context: Context,
 ) {
+    companion object {
+        @Volatile private var instance: AppContainer? = null
+
+        fun get(context: Context): AppContainer =
+            instance ?: synchronized(this) {
+                instance ?: AppContainer(context.applicationContext).also {
+                    instance = it
+                    it.startLiveBridges()
+                }
+            }
+    }
+
     private val appContext: Context = context.applicationContext
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -40,6 +59,27 @@ class AppContainer(
             )
         } catch (_: Throwable) {
             FakeWorkoutTracker()
+        }
+    }
+
+    /** Haptics, tile publishing and cadence-zone settings for the running workout. */
+    private fun startLiveBridges() {
+        val haptics = CadenceHaptics(appContext)
+        when (val t = workoutTracker) {
+            is HealthServicesWorkoutTracker -> t.setCadenceEventListener(haptics::onEvent)
+            is FakeWorkoutTracker -> t.setCadenceEventListener(haptics::onEvent)
+        }
+        val tileUpdater = CadenceTileUpdater(appContext)
+        appScope.launch {
+            workoutTracker.state.collect { state ->
+                LiveWorkoutStore.publish(state)
+                tileUpdater.onState(state)
+            }
+        }
+        appScope.launch {
+            settingsRepository.cadenceZones.distinctUntilChanged().collect { zones ->
+                workoutTracker.updateCadenceZones(zones)
+            }
         }
     }
 

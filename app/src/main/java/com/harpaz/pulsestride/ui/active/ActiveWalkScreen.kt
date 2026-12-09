@@ -44,7 +44,20 @@ fun ActiveWalkScreen(
     onStart: () -> Unit,
     onPauseResume: () -> Unit,
     onEnd: () -> Unit,
+    isAmbient: Boolean = false,
+    ambientTick: Int = 0,
 ) {
+    // Walking: show the PRD cadence display (gauge, SPM, zone pill, BPM, footer).
+    if (state.phase == WorkoutPhase.ACTIVE || state.phase == WorkoutPhase.PAUSED) {
+        CadenceWorkoutScreen(
+            liveState = state,
+            isAmbient = isAmbient,
+            ambientTick = ambientTick,
+            onPauseResume = onPauseResume,
+            onEnd = onEnd,
+        )
+        return
+    }
     val isPaused = state.phase == WorkoutPhase.PAUSED
     val isIdle = state.phase == WorkoutPhase.IDLE
 
