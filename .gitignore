@@ -14,3 +14,13 @@ local.properties
 takeout_walks*.json
 /phone/build
 __pycache__/
+
+# Signing keys and secrets (public repo: never commit)
+*.jks
+*.keystore
+.env
+.env.*
+google-services.json
+client_secret*.json
+secrets.properties
+keystore.properties
