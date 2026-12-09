@@ -142,6 +142,11 @@ class HealthServicesWorkoutTracker(
     }
 
     override suspend fun startWalk() {
+        if (!WorkoutPermissions.hasRequired(context)) {
+            throw SecurityException(
+                "Missing runtime permission for workout (ACTIVITY_RECOGNITION / BODY_SENSORS)",
+            )
+        }
         lastCumulativeDistanceMeters = null
         lastCumulativeSteps = null
 
@@ -156,7 +161,7 @@ class HealthServicesWorkoutTracker(
                 ),
             )
             .setIsAutoPauseAndResumeEnabled(false)
-            .setIsGpsEnabled(true)
+            .setIsGpsEnabled(WorkoutPermissions.hasLocation(context))
             .build()
 
         exerciseClient.setUpdateCallback(updateCallback)
