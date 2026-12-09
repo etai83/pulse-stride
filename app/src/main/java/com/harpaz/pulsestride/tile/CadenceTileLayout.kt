@@ -39,7 +39,8 @@ object CadenceTileLayout {
         val widthDp = deviceParams.screenWidthDp.toFloat().takeIf { it > 0f } ?: 192f
         val large = widthDp >= 210f // 45mm (456px) vs 41mm (384px)
         val inset = if (large) 8f else 6f
-        val spmSp = if (large) 50f else 44f
+        // Smaller than the PRD's 44/50sp: the number overlapped the two-line "Optimal Walking" label (Itai, 2026-12-09).
+        val spmSp = if (large) 42f else 36f
         val bpmSp = if (large) 32f else 28f
         val footerBottom = if (large) 30f else 26f // PRD 12/16dp clips the footer on the round bezel
         val radius = widthDp / 2f - inset - STROKE_DP / 2f
@@ -220,7 +221,7 @@ object CadenceTileLayout {
         return Box.Builder().setWidth(expand()).setHeight(expand())
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
-                    .setPadding(ModifiersBuilders.Padding.Builder().setBottom(dp(26f)).setTop(dp(14f)).build())
+                    .setPadding(ModifiersBuilders.Padding.Builder().setBottom(dp(26f)).setTop(dp(30f)).build())
                     .build(),
             )
             .addContent(column)

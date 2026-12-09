@@ -102,7 +102,8 @@ fun CadenceWorkoutScreen(
 
     val large = LocalConfiguration.current.screenWidthDp >= 210
     val inset = if (large) 8.dp else 6.dp
-    val spmSize = if (large) 50.sp else 44.sp
+    // Smaller than the PRD's 44/50sp: the number overlapped the two-line "Optimal Walking" label (Itai, 2026-12-09).
+    val spmSize = if (large) 42.sp else 36.sp
     val bpmSize = if (large) 32.sp else 28.sp
     // PRD says 12/16dp, but the 10sp footer is wider than the bezel chord there; raise it to stay unclipped.
     val footerBottom = if (large) 30.dp else 26.dp
@@ -149,7 +150,7 @@ fun CadenceWorkoutScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(top = 14.dp, bottom = 26.dp),
+                .padding(top = 30.dp, bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
