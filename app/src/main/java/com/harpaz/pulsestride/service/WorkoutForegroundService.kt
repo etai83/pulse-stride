@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
+import com.harpaz.pulsestride.health.WorkoutPermissions
 
 /**
  * Foreground service with type=health that keeps ExerciseClient callbacks alive
@@ -40,12 +41,16 @@ class WorkoutForegroundService : Service() {
         // Starting a health-type foreground service throws a SecurityException when the
         // runtime permissions (ACTIVITY_RECOGNITION / BODY_SENSORS) were not granted.
         // Never crash the app for that: stop the service instead.
+        // Health Services re-checks location access once the app leaves the foreground. With
+        // only the "health" type the GPS-enabled walk loses ACCESS_FINE_LOCATION in the
+        // background, so WHS stops tracking and the walk (and tile) freeze. Add the
+        // "location" type whenever location is granted.
+        var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+        if (WorkoutPermissions.hasLocation(this)) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        }
         try {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH,
-            )
+            startForeground(NOTIFICATION_ID, notification, type)
         } catch (e: SecurityException) {
             Log.w(TAG, "Cannot start health foreground service, permission missing", e)
             stopSelf()
