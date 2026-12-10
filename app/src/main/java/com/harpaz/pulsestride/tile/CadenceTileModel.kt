@@ -39,10 +39,10 @@ data class CadenceTileModel(
             val spm = c?.spm
             val zone = if (mode == Mode.LIVE && spm != null) zones.zoneFor(spm) else null
             val (title, subtitle) = when (mode) {
-                Mode.IDLE -> "TAP TO START" to "Ready"
+                Mode.IDLE -> "READY" to "Start in app"
                 Mode.ACQUIRING -> "ACQUIRING..." to null
                 Mode.PAUSED -> "PAUSED" to null
-                Mode.RECOVERY -> "RECOVERY" to "Tap to open"
+                Mode.RECOVERY -> "RECOVERY" to null
                 Mode.LIVE -> com.harpaz.pulsestride.cadence.CadenceGauge.zoneLabel(zone!!) to
                     com.harpaz.pulsestride.cadence.CadenceGauge.zoneRange(zone, zones)
             }

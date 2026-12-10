@@ -1,7 +1,6 @@
 package com.harpaz.pulsestride.tile
 
 import android.content.Context
-import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.DeviceParametersBuilders.DeviceParameters
 import androidx.wear.protolayout.DimensionBuilders.degrees
@@ -25,11 +24,10 @@ import androidx.wear.protolayout.LayoutElementBuilders.SpanText
 import androidx.wear.protolayout.LayoutElementBuilders.Spannable
 import androidx.wear.protolayout.LayoutElementBuilders.Text
 import androidx.wear.protolayout.ModifiersBuilders
-import com.harpaz.pulsestride.MainActivity
 import com.harpaz.pulsestride.cadence.CadenceGauge
 import com.harpaz.pulsestride.cadence.CadenceZone
 
-/** ProtoLayout rendering of the PRD workout screen for the tile. */
+/** ProtoLayout rendering of the PRD workout screen for the tile. Display-only: no clickables or launch actions (Itai, 2026-12-10). */
 object CadenceTileLayout {
 
     private const val GAP_DP = 3f
@@ -51,7 +49,6 @@ object CadenceTileLayout {
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
                     .setBackground(ModifiersBuilders.Background.Builder().setColor(argb(CadenceGauge.BLACK)).build())
-                    .setClickable(openAppClickable(context, model))
                     .build(),
             )
             .addContent(gaugeArc(model, inset, radius))
@@ -60,22 +57,6 @@ object CadenceTileLayout {
             .addContent(centerColumn(model, spmSp, bpmSp, large))
             .addContent(footer(model, footerBottom))
         return root.build()
-    }
-
-    private fun openAppClickable(context: Context, model: CadenceTileModel): ModifiersBuilders.Clickable {
-        val activity = ActionBuilders.AndroidActivity.Builder()
-            .setPackageName(context.packageName)
-            .setClassName(MainActivity::class.java.name)
-        if (model.mode == CadenceTileModel.Mode.IDLE) {
-            activity.addKeyToExtraMapping(
-                MainActivity.EXTRA_START_WALK,
-                ActionBuilders.AndroidBooleanExtra.Builder().setValue(true).build(),
-            )
-        }
-        return ModifiersBuilders.Clickable.Builder()
-            .setId("open_pulsestride")
-            .setOnClick(ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity.build()).build())
-            .build()
     }
 
     private fun padAll(dpValue: Float) = ModifiersBuilders.Modifiers.Builder()
