@@ -24,6 +24,9 @@ import androidx.wear.protolayout.LayoutElementBuilders.SpanText
 import androidx.wear.protolayout.LayoutElementBuilders.Spannable
 import androidx.wear.protolayout.LayoutElementBuilders.Text
 import androidx.wear.protolayout.ModifiersBuilders
+import androidx.wear.protolayout.TypeBuilders
+import androidx.wear.protolayout.expression.DynamicBuilders.DynamicFloat
+import androidx.wear.protolayout.expression.PlatformHealthSources
 import com.harpaz.pulsestride.cadence.CadenceGauge
 import com.harpaz.pulsestride.cadence.CadenceZone
 
@@ -186,7 +189,7 @@ object CadenceTileLayout {
                     .build(),
             )
             .addContent(Spacer.Builder().setWidth(dp(4f)).build())
-            .addContent(text(model.bpmText, font(bpmSp, CadenceGauge.WHITE, LayoutElementBuilders.FONT_WEIGHT_BOLD)))
+            .addContent(liveBpmText(model.bpmText, font(bpmSp, CadenceGauge.WHITE, LayoutElementBuilders.FONT_WEIGHT_BOLD)))
             .addContent(Spacer.Builder().setWidth(dp(3f)).build())
             .addContent(text("BPM", font(11f, CadenceGauge.UNIT_GRAY, LayoutElementBuilders.FONT_WEIGHT_MEDIUM)))
             .build()
@@ -262,6 +265,22 @@ object CadenceTileLayout {
                     .build(),
             )
             .addContent(spannable)
+            .build()
+    }
+
+    /**
+     * Heart rate bound to the platform HR source, so the renderer updates it in real time
+     * without a tile rebuild (tile updates are throttled by the system). Falls back to the
+     * app's last value (or "--") when platform data is unavailable.
+     */
+    private fun liveBpmText(fallback: String, style: FontStyle): LayoutElement {
+        val liveHr = PlatformHealthSources.heartRateBpm()
+            .format(DynamicFloat.FloatFormatter.Builder().setMaxFractionDigits(0).setGroupingUsed(false).build())
+        return Text.Builder()
+            .setText(TypeBuilders.StringProp.Builder(fallback).setDynamicValue(liveHr).build())
+            .setLayoutConstraintsForDynamicText(TypeBuilders.StringLayoutConstraint.Builder("000").build())
+            .setFontStyle(style)
+            .setMaxLines(1)
             .build()
     }
 

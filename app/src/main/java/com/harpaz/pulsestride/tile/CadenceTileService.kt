@@ -16,6 +16,13 @@ import com.harpaz.pulsestride.model.WorkoutPhase
  */
 class CadenceTileService : TileService() {
 
+    override fun onCreate() {
+        super.onCreate()
+        // The system may start our process just to render the tile; bring up the workout
+        // bridge so an in-progress walk is re-attached and published to LiveWorkoutStore.
+        runCatching { com.harpaz.pulsestride.ui.AppContainer.get(applicationContext) }
+    }
+
     override fun onTileRequest(
         requestParams: RequestBuilders.TileRequest,
     ): ListenableFuture<TileBuilders.Tile> {

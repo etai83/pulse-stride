@@ -56,7 +56,10 @@ class WorkoutForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        return START_STICKY
+        // Not sticky: a system restart after a process death has no exercise data (WHS stops
+        // tracking when the client dies) and only left a misleading "tracking active"
+        // notification. Opening the app resumes the walk instead (MainActivity.onResume).
+        return START_NOT_STICKY
     }
 
     private fun ensureNotificationChannel() {

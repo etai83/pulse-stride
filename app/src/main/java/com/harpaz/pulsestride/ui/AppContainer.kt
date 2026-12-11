@@ -83,6 +83,16 @@ class AppContainer(
         }
     }
 
+    /** Called when the app comes to the foreground: resume a walk orphaned by a process death. */
+    fun resumeOrphanedWalk() {
+        val t = workoutTracker as? HealthServicesWorkoutTracker ?: return
+        appScope.launch {
+            if (runCatching { t.reattachIfInProgress() }.getOrDefault(false)) {
+                if (activeWalkStartedAtMs == null) markWalkStarted()
+            }
+        }
+    }
+
     private var activeWalkStartedAtMs: Long? = null
 
     var pendingEndedSession: WalkSession? = null
