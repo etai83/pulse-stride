@@ -189,7 +189,12 @@ object CadenceTileLayout {
                     .build(),
             )
             .addContent(Spacer.Builder().setWidth(dp(4f)).build())
-            .addContent(liveBpmText(model.bpmText, font(bpmSp, CadenceGauge.WHITE, LayoutElementBuilders.FONT_WEIGHT_BOLD)))
+            .addContent(
+                bpmText(
+                    model,
+                    font(bpmSp, CadenceGauge.WHITE, LayoutElementBuilders.FONT_WEIGHT_BOLD),
+                ),
+            )
             .addContent(Spacer.Builder().setWidth(dp(3f)).build())
             .addContent(text("BPM", font(11f, CadenceGauge.UNIT_GRAY, LayoutElementBuilders.FONT_WEIGHT_MEDIUM)))
             .build()
@@ -267,6 +272,19 @@ object CadenceTileLayout {
             .addContent(spannable)
             .build()
     }
+
+    /**
+     * Only bind the platform heart-rate source while a walk is active. A binding makes the
+     * system keep the HR sensor sampling whenever the tile is on screen (or adjacent in the
+     * carousel); doing that while idle drained the battery (issue: battery drain after 309b709).
+     * Idle shows the static text and no sensor session is requested.
+     */
+    private fun bpmText(model: CadenceTileModel, style: FontStyle): LayoutElement =
+        if (model.mode == CadenceTileModel.Mode.IDLE) {
+            text(model.bpmText, style)
+        } else {
+            liveBpmText(model.bpmText, style)
+        }
 
     /**
      * Heart rate bound to the platform HR source, so the renderer updates it in real time
