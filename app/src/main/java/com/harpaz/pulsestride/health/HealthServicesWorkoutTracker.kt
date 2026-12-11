@@ -13,9 +13,13 @@ import androidx.health.services.client.data.ExerciseLapSummary
 import androidx.health.services.client.data.ExerciseType
 import androidx.health.services.client.data.ExerciseUpdate
 import androidx.health.services.client.endExercise
+import androidx.health.services.client.getCurrentExerciseInfo
+import androidx.health.services.client.data.ExerciseTrackedStatus
 import androidx.health.services.client.pauseExercise
 import androidx.health.services.client.resumeExercise
 import androidx.health.services.client.startExercise
+import com.harpaz.pulsestride.cadence.CadenceEvent
+import com.harpaz.pulsestride.cadence.CadenceZones
 import com.harpaz.pulsestride.model.LiveWorkoutState
 import com.harpaz.pulsestride.model.SettingsRepository
 import com.harpaz.pulsestride.model.WorkoutPhase
@@ -128,6 +132,9 @@ class HealthServicesWorkoutTracker(
                 0L
             }
 
+            if (deltaSteps > 0L && android.util.Log.isLoggable(TAG, android.util.Log.DEBUG)) {
+                android.util.Log.d(TAG, "steps batch +$deltaSteps at $nowMs")
+            }
             if (deltaDistance > 0.0 || deltaSteps > 0L) {
                 accumulator.onActiveDelta(deltaDistance, deltaSteps, nowMs)
             }
@@ -142,25 +149,18 @@ class HealthServicesWorkoutTracker(
     }
 
     override suspend fun startWalk() {
+        if (!WorkoutPermissions.hasRequired(context)) {
+            throw SecurityException(
+                "Missing runtime permission for workout (ACTIVITY_RECOGNITION / BODY_SENSORS)",
+            )
+        }
         lastCumulativeDistanceMeters = null
         lastCumulativeSteps = null
 
         WorkoutForegroundService.start(context)
 
-        val config = ExerciseConfig.Builder(ExerciseType.WALKING)
-            .setDataTypes(
-                setOf(
-                    DataType.HEART_RATE_BPM,
-                    DataType.DISTANCE_TOTAL,
-                    DataType.STEPS_TOTAL,
-                ),
-            )
-            .setIsAutoPauseAndResumeEnabled(false)
-            .setIsGpsEnabled(true)
-            .build()
-
         exerciseClient.setUpdateCallback(updateCallback)
-        exerciseClient.startExercise(config)
+        exerciseClient.startExercise(walkingConfig())
         accumulator.startWalk(clock.elapsedRealtimeMs())
 
         tickerJob?.cancel()
@@ -170,6 +170,48 @@ class HealthServicesWorkoutTracker(
                 accumulator.onTick(clock.elapsedRealtimeMs())
             }
         }
+    }
+
+    private fun walkingConfig(): ExerciseConfig = ExerciseConfig.Builder(ExerciseType.WALKING)
+        .setDataTypes(
+            setOf(
+                DataType.HEART_RATE_BPM,
+                DataType.DISTANCE_TOTAL,
+                DataType.STEPS_TOTAL,
+            ),
+        )
+        .setIsAutoPauseAndResumeEnabled(false)
+        .setIsGpsEnabled(WorkoutPermissions.hasLocation(context))
+        .build()
+
+    /**
+     * Health Services keeps an exercise running when our process dies (e.g. a low-memory
+     * kill mid-walk). On the next start (app, sticky foreground service or tile binding) the
+     * in-memory state was IDLE, so the tile showed "READY / -- SPM / -- BPM" while the walk
+     * was still being tracked. When the process died WHS also logged "Client lacking
+     * permissions" and stopped tracking, so re-attaching alone gets no data: call this from
+     * the foreground (while-in-use permissions available) and restart the exercise.
+     */
+    suspend fun reattachIfInProgress(): Boolean {
+        if (state.value.phase != WorkoutPhase.IDLE) return false
+        val info = runCatching { exerciseClient.getCurrentExerciseInfo() }.getOrNull() ?: return false
+        android.util.Log.i(TAG, "reattach check: trackedStatus=${info.exerciseTrackedStatus} type=${info.exerciseType}")
+        if (info.exerciseTrackedStatus != ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS) return false
+        lastCumulativeDistanceMeters = null
+        lastCumulativeSteps = null
+        if (!WorkoutPermissions.hasRequired(context)) return false
+        WorkoutForegroundService.start(context)
+        exerciseClient.setUpdateCallback(updateCallback)
+        exerciseClient.startExercise(walkingConfig())
+        accumulator.startWalk(clock.elapsedRealtimeMs())
+        tickerJob?.cancel()
+        tickerJob = scope.launch {
+            while (isActive) {
+                delay(TICK_INTERVAL_MS)
+                accumulator.onTick(clock.elapsedRealtimeMs())
+            }
+        }
+        return true
     }
 
     override suspend fun pause() {
@@ -192,6 +234,14 @@ class HealthServicesWorkoutTracker(
         accumulator.endWalkToRecovery(clock.elapsedRealtimeMs())
     }
 
+    fun setCadenceEventListener(listener: ((CadenceEvent) -> Unit)?) {
+        accumulator.cadenceEventListener = listener
+    }
+
+    override suspend fun updateCadenceZones(zones: CadenceZones) {
+        accumulator.updateCadenceZones(zones, clock.elapsedRealtimeMs())
+    }
+
     override suspend fun updateTargetBpm(bpm: Int) {
         accumulator.updateTargetBpm(bpm)
     }
@@ -207,5 +257,6 @@ class HealthServicesWorkoutTracker(
 
     private companion object {
         const val TICK_INTERVAL_MS = 1_000L
+        const val TAG = "PulseStrideCadence"
     }
 }

@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.util.Log
+import com.harpaz.pulsestride.health.WorkoutPermissions
 
 /**
  * Foreground service with type=health that keeps ExerciseClient callbacks alive
@@ -36,12 +38,28 @@ class WorkoutForegroundService : Service() {
             .setOngoing(true)
             .build()
 
-        startForeground(
-            NOTIFICATION_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH,
-        )
-        return START_STICKY
+        // Starting a health-type foreground service throws a SecurityException when the
+        // runtime permissions (ACTIVITY_RECOGNITION / BODY_SENSORS) were not granted.
+        // Never crash the app for that: stop the service instead.
+        // Health Services re-checks location access once the app leaves the foreground. With
+        // only the "health" type the GPS-enabled walk loses ACCESS_FINE_LOCATION in the
+        // background, so WHS stops tracking and the walk (and tile) freeze. Add the
+        // "location" type whenever location is granted.
+        var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+        if (WorkoutPermissions.hasLocation(this)) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        }
+        try {
+            startForeground(NOTIFICATION_ID, notification, type)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Cannot start health foreground service, permission missing", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // Not sticky: a system restart after a process death has no exercise data (WHS stops
+        // tracking when the client dies) and only left a misleading "tracking active"
+        // notification. Opening the app resumes the walk instead (MainActivity.onResume).
+        return START_NOT_STICKY
     }
 
     private fun ensureNotificationChannel() {
@@ -57,6 +75,7 @@ class WorkoutForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "WorkoutFgService"
         private const val CHANNEL_ID = "pulsestride_workout"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_START = "com.harpaz.pulsestride.action.START_WORKOUT"
