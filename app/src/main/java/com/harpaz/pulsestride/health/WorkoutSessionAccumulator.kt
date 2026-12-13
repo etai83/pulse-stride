@@ -1,5 +1,8 @@
 package com.harpaz.pulsestride.health
 
+import com.harpaz.pulsestride.cadence.CadenceEngine
+import com.harpaz.pulsestride.cadence.CadenceEvent
+import com.harpaz.pulsestride.cadence.CadenceZones
 import com.harpaz.pulsestride.model.LiveWorkoutState
 import com.harpaz.pulsestride.model.SettingsRepository
 import com.harpaz.pulsestride.model.WorkoutPhase
@@ -27,6 +30,12 @@ class WorkoutSessionAccumulator(
     private var activeHrSum: Long = 0L
     private var activeHrCount: Long = 0L
     private var avgHrBpm: Int = 0
+    private val cadenceEngine = CadenceEngine()
+    private var lastStepBatchMs: Long? = null
+
+    /** Receives haptic cadence events (zone entry, under-pace warning). */
+    @Volatile
+    var cadenceEventListener: ((CadenceEvent) -> Unit)? = null
 
     private val _state = MutableStateFlow(buildState(nowMs = 0L))
     val state: StateFlow<LiveWorkoutState> = _state.asStateFlow()
@@ -43,7 +52,15 @@ class WorkoutSessionAccumulator(
         activeHrSum = 0L
         activeHrCount = 0L
         avgHrBpm = 0
+        lastStepBatchMs = nowMs
+        cadenceEngine.start(nowMs)
         _state.value = buildState(nowMs)
+    }
+
+    @Synchronized
+    fun updateCadenceZones(zones: CadenceZones, nowMs: Long) {
+        cadenceEngine.updateZones(zones, nowMs)
+        _state.value = _state.value.copy(cadence = cadenceEngine.snapshot)
     }
 
     @Synchronized
@@ -53,6 +70,7 @@ class WorkoutSessionAccumulator(
                 accumulatedActiveMs = currentActiveMs(nowMs)
                 activeSegmentStartMs = null
                 phase = WorkoutPhase.PAUSED
+                cadenceEngine.setManualPause(true, nowMs)
                 _state.value = buildState(nowMs)
             }
             WorkoutPhase.RECOVERING -> {
@@ -72,6 +90,8 @@ class WorkoutSessionAccumulator(
             WorkoutPhase.PAUSED -> {
                 activeSegmentStartMs = nowMs
                 phase = WorkoutPhase.ACTIVE
+                lastStepBatchMs = nowMs
+                cadenceEngine.setManualPause(false, nowMs)
                 _state.value = buildState(nowMs)
             }
             WorkoutPhase.RECOVERING -> {
@@ -94,6 +114,7 @@ class WorkoutSessionAccumulator(
         }
         phase = WorkoutPhase.RECOVERING
         recoveryPaused = false
+        cadenceEngine.stop(nowMs)
         recoveryStateMachine.start(nowMs)
         _state.value = buildState(nowMs)
     }
@@ -119,6 +140,7 @@ class WorkoutSessionAccumulator(
                 activeHrSum += hrBpm
                 activeHrCount += 1L
                 avgHrBpm = (activeHrSum.toDouble() / activeHrCount.toDouble()).roundToInt()
+                cadenceEngine.onHeartRate(hrBpm, nowMs)
                 _state.value = buildState(nowMs)
             }
             WorkoutPhase.RECOVERING -> {
@@ -140,6 +162,8 @@ class WorkoutSessionAccumulator(
         }
         if (deltaSteps > 0L) {
             totalActiveSteps += deltaSteps
+            cadenceEngine.onSteps(deltaSteps, lastStepBatchMs ?: nowMs, nowMs)
+            lastStepBatchMs = nowMs
         }
         _state.value = buildState(nowMs)
     }
@@ -147,7 +171,12 @@ class WorkoutSessionAccumulator(
     @Synchronized
     fun onTick(nowMs: Long) {
         when (phase) {
-            WorkoutPhase.ACTIVE -> _state.value = buildState(nowMs)
+            WorkoutPhase.ACTIVE -> {
+                val events = cadenceEngine.tick(nowMs)
+                _state.value = buildState(nowMs)
+                val listener = cadenceEventListener
+                if (listener != null) events.forEach(listener)
+            }
             WorkoutPhase.RECOVERING -> {
                 if (!recoveryPaused) {
                     recoveryStateMachine.onTick(nowMs)
@@ -165,6 +194,7 @@ class WorkoutSessionAccumulator(
             activeSegmentStartMs = null
         }
         recoveryPaused = false
+        cadenceEngine.stop(nowMs)
         phase = WorkoutPhase.COMPLETED
         _state.value = buildState(nowMs)
     }
@@ -196,6 +226,7 @@ class WorkoutSessionAccumulator(
             targetRestBpm = recoverySnap.targetRestBpm,
             recoveryMet = recoverySnap.recoveryMet,
             recoveryPaused = recoveryPaused,
+            cadence = cadenceEngine.snapshot,
         )
     }
 

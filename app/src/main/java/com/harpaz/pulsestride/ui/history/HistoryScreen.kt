@@ -180,6 +180,7 @@ private fun CompareContent(
         RecoveryCompareCard(
             recoverySec = latest.recoverySec,
             rank = comparison.recovery,
+            imported = latest.isImported,
         )
 
         Row(
@@ -211,7 +212,7 @@ private fun CompareContent(
             CategoryRankCard(
                 label = "Avg HR",
                 labelColor = PulseStrideColors.tertiary,
-                value = "${latest.avgHrBpm} bpm",
+                value = if (latest.avgHrBpm > 0) "${latest.avgHrBpm} bpm" else "-- bpm",
                 rank = comparison.avgHr,
                 highlightRank = false,
                 modifier = Modifier.weight(1f),
@@ -219,7 +220,7 @@ private fun CompareContent(
             CategoryRankCard(
                 label = "Cadence",
                 labelColor = PulseStrideColors.secondary,
-                value = "${latest.avgCadenceSpm} spm",
+                value = if (latest.avgCadenceSpm > 0) "${latest.avgCadenceSpm} spm" else "-- spm",
                 rank = comparison.cadence,
                 highlightRank = true,
                 modifier = Modifier.weight(1f),
@@ -232,9 +233,16 @@ private fun CompareContent(
 private fun RecoveryCompareCard(
     recoverySec: Long,
     rank: MetricRank,
+    imported: Boolean = false,
 ) {
+    val notApplicable = imported || rank.isNotApplicable
     val deltaSec = rank.deltaFromMean.roundToLong()
-    val deltaText = if (deltaSec >= 0L) "+${deltaSec}s" else "${deltaSec}s"
+    val deltaText = when {
+        imported -> "Google walk"
+        notApplicable -> "no data"
+        deltaSec >= 0L -> "+${deltaSec}s vs avg"
+        else -> "${deltaSec}s vs avg"
+    }
 
     Column(
         modifier = Modifier
@@ -261,8 +269,8 @@ private fun RecoveryCompareCard(
                 softWrap = false,
             )
             RankBadge(
-                text = "#${rank.rank} / ${rank.total}",
-                highlighted = true,
+                text = if (notApplicable) "n/a" else "#${rank.rank} / ${rank.total}",
+                highlighted = !notApplicable,
             )
         }
         Row(
@@ -271,7 +279,7 @@ private fun RecoveryCompareCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = formatMmSs(recoverySec),
+                text = if (notApplicable) "--:--" else formatMmSs(recoverySec),
                 color = PulseStrideColors.onSurface,
                 style = MaterialTheme.typography.body2.copy(
                     fontFamily = FontFamily.Monospace,
@@ -283,7 +291,7 @@ private fun RecoveryCompareCard(
                 softWrap = false,
             )
             Text(
-                text = "$deltaText vs avg",
+                text = deltaText,
                 color = PulseStrideColors.onSurfaceVariant,
                 style = MaterialTheme.typography.caption1.copy(
                     fontFamily = FontFamily.Monospace,
@@ -331,8 +339,8 @@ private fun CategoryRankCard(
                 softWrap = false,
             )
             RankBadge(
-                text = "#${rank.rank}",
-                highlighted = highlightRank,
+                text = if (rank.isNotApplicable) "n/a" else "#${rank.rank}",
+                highlighted = highlightRank && !rank.isNotApplicable,
             )
         }
         Text(
@@ -429,7 +437,9 @@ private fun WalkHistoryRow(walk: WalkSession) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            if (walk.isImported) {
+                GoogleTag()
+            } else Text(
                 text = "Rec ${formatMmSs(walk.recoverySec)}",
                 color = PulseStrideColors.tertiary,
                 style = MaterialTheme.typography.caption1.copy(
@@ -457,7 +467,8 @@ private fun WalkHistoryRow(walk: WalkSession) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${walk.avgHrBpm} bpm • ${walk.avgCadenceSpm} spm",
+                text = "${if (walk.avgHrBpm > 0) walk.avgHrBpm.toString() else "--"} bpm • " +
+                    "${if (walk.avgCadenceSpm > 0) walk.avgCadenceSpm.toString() else "--"} spm",
                 color = PulseStrideColors.onSurfaceVariant,
                 style = MaterialTheme.typography.caption1.copy(
                     fontFamily = FontFamily.Monospace,
@@ -468,6 +479,29 @@ private fun WalkHistoryRow(walk: WalkSession) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** Marks a walk imported from Google (Health Connect or Takeout) in the All walks list. */
+@Composable
+private fun GoogleTag() {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(PulseStrideColors.surfaceContainerHigh)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    ) {
+        Text(
+            text = "Google",
+            color = PulseStrideColors.onSurfaceVariant,
+            style = MaterialTheme.typography.caption2.copy(
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
+                letterSpacing = 0.sp,
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

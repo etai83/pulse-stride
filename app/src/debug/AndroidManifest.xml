@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets tools/push_takeout_to_watch.sh trigger a Takeout import over adb. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".debug.DebugTakeoutImportReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.harpaz.pulsestride.DEBUG_IMPORT_TAKEOUT" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
