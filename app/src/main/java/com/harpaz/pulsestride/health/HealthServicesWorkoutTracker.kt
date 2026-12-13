@@ -13,6 +13,8 @@ import androidx.health.services.client.data.ExerciseLapSummary
 import androidx.health.services.client.data.ExerciseType
 import androidx.health.services.client.data.ExerciseUpdate
 import androidx.health.services.client.endExercise
+import androidx.health.services.client.flush
+import androidx.health.services.client.getCapabilities
 import androidx.health.services.client.getCurrentExerciseInfo
 import androidx.health.services.client.data.ExerciseTrackedStatus
 import androidx.health.services.client.pauseExercise
@@ -123,6 +125,31 @@ class HealthServicesWorkoutTracker(
                 0.0
             }
 
+            val spmPoints = metrics.getData(DataType.STEPS_PER_MINUTE)
+                .sortedBy { it.timeDurationFromBoot }
+            for (point in spmPoints) {
+                val sampleMs = point.timeDurationFromBoot.toMillis()
+                accumulator.onStepsPerMinute(point.value.toDouble(), sampleMs, nowMs)
+            }
+
+            val stepIntervals = if (spmPoints.isEmpty()) {
+                metrics.getData(DataType.STEPS).sortedBy { it.endDurationFromBoot }
+            } else {
+                emptyList()
+            }
+            var fedStepInterval = false
+            for (point in stepIntervals) {
+                if (point.value > 0L) {
+                    accumulator.onStepInterval(
+                        steps = point.value,
+                        startMs = point.startDurationFromBoot.toMillis(),
+                        endMs = point.endDurationFromBoot.toMillis(),
+                        nowMs = nowMs,
+                    )
+                    fedStepInterval = true
+                }
+            }
+
             val stepsTotal = metrics.getData(DataType.STEPS_TOTAL)?.total
             val deltaSteps = if (stepsTotal != null) {
                 val result = computeCumulativeDelta(lastCumulativeSteps, stepsTotal)
@@ -132,11 +159,20 @@ class HealthServicesWorkoutTracker(
                 0L
             }
 
+            if (stepsTotal != null && deltaSteps == 0L && !fedStepInterval) {
+                accumulator.onStepBaselineObserved(nowMs)
+            }
+
             if (deltaSteps > 0L && android.util.Log.isLoggable(TAG, android.util.Log.DEBUG)) {
                 android.util.Log.d(TAG, "steps batch +$deltaSteps at $nowMs")
             }
             if (deltaDistance > 0.0 || deltaSteps > 0L) {
-                accumulator.onActiveDelta(deltaDistance, deltaSteps, nowMs)
+                accumulator.onActiveDelta(
+                    deltaDistanceMeters = deltaDistance,
+                    deltaSteps = deltaSteps,
+                    nowMs = nowMs,
+                    feedCadenceSteps = spmPoints.isEmpty() && !fedStepInterval,
+                )
             }
         }
 
@@ -172,17 +208,41 @@ class HealthServicesWorkoutTracker(
         }
     }
 
-    private fun walkingConfig(): ExerciseConfig = ExerciseConfig.Builder(ExerciseType.WALKING)
-        .setDataTypes(
-            setOf(
-                DataType.HEART_RATE_BPM,
-                DataType.DISTANCE_TOTAL,
-                DataType.STEPS_TOTAL,
-            ),
+    private suspend fun walkingConfig(): ExerciseConfig {
+        val dataTypes = mutableSetOf<DataType<*, *>>(
+            DataType.HEART_RATE_BPM,
+            DataType.DISTANCE_TOTAL,
+            DataType.STEPS_TOTAL,
         )
-        .setIsAutoPauseAndResumeEnabled(false)
-        .setIsGpsEnabled(WorkoutPermissions.hasLocation(context))
-        .build()
+        val supported = runCatching {
+            exerciseClient.getCapabilities()
+                .getExerciseTypeCapabilities(ExerciseType.WALKING)
+                .supportedDataTypes
+        }.getOrNull()
+        if (supported != null) {
+            if (DataType.STEPS_PER_MINUTE in supported) {
+                dataTypes += DataType.STEPS_PER_MINUTE
+            }
+            if (DataType.STEPS in supported) {
+                dataTypes += DataType.STEPS
+            }
+        }
+        android.util.Log.i(TAG, "starting WALKING with dataTypes=${dataTypes.map { it.name }}")
+        return ExerciseConfig.Builder(ExerciseType.WALKING)
+            .setDataTypes(dataTypes)
+            .setIsAutoPauseAndResumeEnabled(false)
+            .setIsGpsEnabled(WorkoutPermissions.hasLocation(context))
+            .build()
+    }
+
+    /**
+     * Flushes buffered Health Services metrics while a walk is active (e.g. when the user opens
+     * the cadence tile after the screen was off). No-op when idle so no sensors are woken.
+     */
+    suspend fun flushIfActive() {
+        if (state.value.phase != WorkoutPhase.ACTIVE) return
+        runCatching { exerciseClient.flush() }
+    }
 
     /**
      * Health Services keeps an exercise running when our process dies (e.g. a low-memory

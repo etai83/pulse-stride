@@ -155,14 +155,49 @@ class WorkoutSessionAccumulator(
     }
 
     @Synchronized
-    fun onActiveDelta(deltaDistanceMeters: Double, deltaSteps: Long, nowMs: Long) {
+    fun onStepsPerMinute(spm: Double, sampleTimeMs: Long, nowMs: Long) {
+        if (phase != WorkoutPhase.ACTIVE) return
+        val events = cadenceEngine.onStepsPerMinute(spm, sampleTimeMs, nowMs)
+        _state.value = buildState(nowMs)
+        val listener = cadenceEventListener
+        if (listener != null) events.forEach(listener)
+    }
+
+    @Synchronized
+    fun onStepInterval(steps: Long, startMs: Long, endMs: Long, nowMs: Long) {
+        if (phase != WorkoutPhase.ACTIVE || steps <= 0L) return
+        cadenceEngine.onSteps(steps, startMs, endMs)
+        lastStepBatchMs = maxOf(lastStepBatchMs ?: endMs, endMs)
+        _state.value = buildState(nowMs)
+    }
+
+    /**
+     * Advances the step-batch baseline timestamp when a cumulative [STEPS_TOTAL] update is
+     * delivered with zero new steps (initial baseline or an idle interval), so the next walking
+     * batch is not stretched across an idle gap into an artificially low SPM.
+     */
+    @Synchronized
+    fun onStepBaselineObserved(nowMs: Long) {
+        if (phase != WorkoutPhase.ACTIVE) return
+        lastStepBatchMs = nowMs
+    }
+
+    @Synchronized
+    fun onActiveDelta(
+        deltaDistanceMeters: Double,
+        deltaSteps: Long,
+        nowMs: Long,
+        feedCadenceSteps: Boolean = true,
+    ) {
         if (phase != WorkoutPhase.ACTIVE) return
         if (deltaDistanceMeters > 0.0) {
             totalActiveDistanceMeters += deltaDistanceMeters
         }
         if (deltaSteps > 0L) {
             totalActiveSteps += deltaSteps
-            cadenceEngine.onSteps(deltaSteps, lastStepBatchMs ?: nowMs, nowMs)
+            if (feedCadenceSteps) {
+                cadenceEngine.onSteps(deltaSteps, lastStepBatchMs ?: nowMs, nowMs)
+            }
             lastStepBatchMs = nowMs
         }
         _state.value = buildState(nowMs)

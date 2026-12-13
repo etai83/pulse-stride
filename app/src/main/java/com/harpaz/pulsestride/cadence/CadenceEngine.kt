@@ -88,8 +88,13 @@ class CadenceEngine(zones: CadenceZones = CadenceZones()) {
     /** Smoothed interval between step batches (Health Services batches when screen is off). */
     private var batchIntervalMs = 1_000.0
     private var lastTickMs: Long? = null
+    private var lastCountedMs: Long? = null
     private var running = false
     private var manuallyPaused = false
+    private var hadLiveCadence = false
+    private var usingPlatformSpm = false
+    private var lastPlatformDeliveryMs: Long? = null
+    private var platformExplicitlyPaused = false
     private var countedMs = 0L
     private var inZoneMs = 0L
     private var underTargetMs = 0L
@@ -108,8 +113,13 @@ class CadenceEngine(zones: CadenceZones = CadenceZones()) {
         lastStepMs = null
         batchIntervalMs = 1_000.0
         lastTickMs = nowMs
+        lastCountedMs = nowMs
         running = true
         manuallyPaused = false
+        hadLiveCadence = false
+        usingPlatformSpm = false
+        lastPlatformDeliveryMs = null
+        platformExplicitlyPaused = false
         countedMs = 0L
         inZoneMs = 0L
         underTargetMs = 0L
@@ -125,11 +135,14 @@ class CadenceEngine(zones: CadenceZones = CadenceZones()) {
         if (!running) return
         manuallyPaused = paused
         lastTickMs = nowMs
+        lastCountedMs = nowMs
         if (!paused) {
             // Restart the window so the pause gap does not read as a slow cadence.
             stepTimes.clear()
             lastStepMs = null
             rolling = 0.0
+            hadLiveCadence = false
+            platformExplicitlyPaused = false
             underTargetMs = 0L
             underWarned = false
             lastZone = null
@@ -147,21 +160,109 @@ class CadenceEngine(zones: CadenceZones = CadenceZones()) {
         snapshot = build(nowMs)
     }
 
+    /**
+     * Ingests a hardware/Health Services [androidx.health.services.client.data.DataType.STEPS_PER_MINUTE]
+     * sample with its monotonic [sampleTimeMs] and callback [nowMs].
+     *
+     * Because WHS computes cadence in the sensor hub even while the screen is off or the tile
+     * is hidden, this avoids step-batch starvation and immediately refreshes [snapshot].
+     */
+    fun onStepsPerMinute(spm: Double, sampleTimeMs: Long, nowMs: Long = sampleTimeMs): List<CadenceEvent> {
+        if (!running || manuallyPaused) return emptyList()
+        if (spm < 0.0 || spm > MAX_VALID_SPM) return emptyList()
+        usingPlatformSpm = true
+
+        val sampleMs = minOf(sampleTimeMs, nowMs)
+        val prevDelivery = lastPlatformDeliveryMs
+        if (prevDelivery != null && nowMs > prevDelivery) {
+            val deliveryGap = (nowMs - prevDelivery).coerceIn(0L, MAX_BATCH_INTERVAL_MS).toDouble()
+            batchIntervalMs = if (spm >= MIN_BATCH_WALKING_SPM && deliveryGap > AUTO_PAUSE_MS) {
+                maxOf(batchIntervalMs, deliveryGap)
+            } else {
+                0.5 * deliveryGap + 0.5 * batchIntervalMs
+            }
+        }
+        lastPlatformDeliveryMs = maxOf(prevDelivery ?: nowMs, nowMs)
+
+        val events = mutableListOf<CadenceEvent>()
+        if (spm > 0.0) {
+            val prevStepMs = lastStepMs
+            val wasExplicitlyPaused = platformExplicitlyPaused
+            platformExplicitlyPaused = false
+            rolling = if (rolling <= 0.0) spm else SMOOTH_NEW * spm + SMOOTH_OLD * rolling
+            hadLiveCadence = true
+
+            if (prevStepMs != null && !wasExplicitlyPaused && sampleMs > prevStepMs) {
+                val backfillStart = maxOf(prevStepMs, lastCountedMs ?: prevStepMs)
+                val backfillDt = (sampleMs - backfillStart).coerceIn(0L, MAX_BATCH_INTERVAL_MS)
+                if (backfillDt > 0L) {
+                    recordLiveTime(rolling.roundToInt(), backfillDt, events)
+                    lastCountedMs = maxOf(lastCountedMs ?: sampleMs, sampleMs)
+                }
+            } else {
+                // First sample or resuming after an explicit 0-SPM pause: do not backfill the gap.
+                lastCountedMs = maxOf(lastCountedMs ?: sampleMs, sampleMs)
+            }
+            lastStepMs = maxOf(prevStepMs ?: sampleMs, sampleMs)
+        } else {
+            val sincePositive = lastStepMs?.let { (sampleMs - it).coerceAtLeast(0L) }
+            if (sincePositive != null && sincePositive >= ZERO_CLAMP_MS) {
+                rolling = 0.0
+            }
+            if (sincePositive != null && sincePositive > AUTO_PAUSE_MS) {
+                platformExplicitlyPaused = true
+                underTargetMs = 0L
+                underWarned = false
+                lastZone = null
+            }
+        }
+        snapshot = build(nowMs)
+        return events
+    }
+
     /** Registers [count] steps that happened in (fromMs, toMs]. */
     fun onSteps(count: Long, fromMs: Long, toMs: Long) {
         if (!running || manuallyPaused || count <= 0L) return
+        if (usingPlatformSpm) return
         val n = count.coerceAtMost(MAX_STEPS_PER_BATCH).toInt()
         val start = minOf(fromMs, toMs)
         val span = (toMs - start).coerceAtLeast(0L)
         for (i in 1..n) {
             stepTimes.addLast(start + span * i / n)
         }
-        lastStepMs?.let { prev ->
-            val gap = (toMs - prev).coerceIn(0L, 120_000L).toDouble()
-            batchIntervalMs = 0.5 * gap + 0.5 * batchIntervalMs
+        val prevStepMs = lastStepMs
+        val batchSpm = if (span > 0L) count.toDouble() / (span / 1000.0) * 60.0 else 0.0
+        var recoveredFromGap = false
+        if (prevStepMs != null) {
+            val gap = (toMs - prevStepMs).coerceIn(0L, MAX_BATCH_INTERVAL_MS)
+            val isContinuousBatch = gap > AUTO_PAUSE_MS &&
+                batchSpm >= MIN_BATCH_WALKING_SPM &&
+                batchSpm <= MAX_VALID_SPM
+            batchIntervalMs = if (isContinuousBatch) {
+                maxOf(batchIntervalMs, gap.toDouble())
+            } else {
+                0.5 * gap.toDouble() + 0.5 * batchIntervalMs
+            }
+            if (isContinuousBatch && hadLiveCadence && rolling <= 0.0) {
+                // Continuous walking arrived in a slow screen-off batch after a false zero-clamp
+                // or auto-pause: restore cadence immediately and credit the uncounted walk span.
+                rolling = batchSpm
+                val backfillStart = maxOf(prevStepMs, lastCountedMs ?: prevStepMs)
+                val backfillDt = (toMs - backfillStart).coerceIn(0L, MAX_BATCH_INTERVAL_MS)
+                if (backfillDt > 0L) {
+                    val rounded = rolling.roundToInt()
+                    countedMs += backfillDt
+                    if (zones.isInTarget(rounded)) inZoneMs += backfillDt
+                    lastCountedMs = maxOf(lastCountedMs ?: toMs, toMs)
+                }
+                recoveredFromGap = true
+            }
         }
-        lastStepMs = toMs
+        lastStepMs = maxOf(prevStepMs ?: toMs, toMs)
         evict(toMs)
+        if (recoveredFromGap || (hadLiveCadence && rolling > 0.0 && snapshot.status == CadenceStatus.PAUSED)) {
+            snapshot = build(toMs)
+        }
     }
 
     fun onHeartRate(value: Int, nowMs: Long) {
@@ -174,41 +275,39 @@ class CadenceEngine(zones: CadenceZones = CadenceZones()) {
     /** Called every second while a walk is running. Returns haptic events to emit. */
     fun tick(nowMs: Long): List<CadenceEvent> {
         if (!running) return emptyList()
-        val dtMs = (nowMs - (lastTickMs ?: nowMs)).coerceAtLeast(0L)
+        val prevTick = lastTickMs ?: nowMs
         lastTickMs = nowMs
         if (manuallyPaused) {
             snapshot = build(nowMs)
             return emptyList()
         }
-        evict(nowMs)
 
-        val instantaneous = instantaneousSpm()
-        if (instantaneous <= MAX_VALID_SPM) {
-            rolling = SMOOTH_NEW * instantaneous + SMOOTH_OLD * rolling
+        if (!usingPlatformSpm) {
+            evict(nowMs)
+            val instantaneous = instantaneousSpm()
+            if (instantaneous != null && instantaneous <= MAX_VALID_SPM) {
+                rolling = SMOOTH_NEW * instantaneous + SMOOTH_OLD * rolling
+            }
         }
-        val sinceStep = lastStepMs?.let { nowMs - it }
-        if (sinceStep == null || sinceStep >= zeroClampMs()) rolling = 0.0
+        val sinceStep = lastStepMs?.let { (nowMs - it).coerceAtLeast(0L) }
+        val zeroClamped = sinceStep == null || sinceStep >= zeroClampMs()
+        if (zeroClamped) rolling = 0.0
 
         val events = mutableListOf<CadenceEvent>()
         val live = isLive(nowMs)
         if (live) {
+            hadLiveCadence = true
+            val uncountedStart = maxOf(prevTick, lastCountedMs ?: prevTick)
+            val uncountedDt = (nowMs - uncountedStart).coerceAtLeast(0L)
+            // When zero-clamped (e.g. waking from CPU sleep before WHS flushes its buffer),
+            // never charge a long sleep gap as 0 SPM out-of-zone time.
+            val effectiveDt = if (zeroClamped) minOf(uncountedDt, MAX_ZERO_CLAMP_TICK_MS) else uncountedDt
             val spm = rolling.roundToInt()
-            countedMs += dtMs
-            if (zones.isInTarget(spm)) inZoneMs += dtMs
-            val zone = zones.zoneFor(spm)
-            if (zone == CadenceZone.OPTIMAL && lastZone != CadenceZone.OPTIMAL) {
-                events += CadenceEvent.ENTERED_OPTIMAL
-            }
-            lastZone = zone
-            if (spm < zones.optimalMin) {
-                underTargetMs += dtMs
-                if (underTargetMs > UNDER_PACE_MS && !underWarned) {
-                    underWarned = true
-                    events += CadenceEvent.UNDER_PACE_WARNING
-                }
+            if (effectiveDt > 0L) {
+                recordLiveTime(spm, effectiveDt, events)
+                lastCountedMs = maxOf(lastCountedMs ?: nowMs, nowMs)
             } else {
-                underTargetMs = 0L
-                underWarned = false
+                updateZoneEventsOnly(spm, events)
             }
         } else {
             underTargetMs = 0L
@@ -219,9 +318,34 @@ class CadenceEngine(zones: CadenceZones = CadenceZones()) {
         return events
     }
 
+    private fun recordLiveTime(spm: Int, dtMs: Long, events: MutableList<CadenceEvent>) {
+        countedMs += dtMs
+        if (zones.isInTarget(spm)) inZoneMs += dtMs
+        updateZoneEventsOnly(spm, events)
+        if (spm < zones.optimalMin) {
+            underTargetMs += dtMs
+            if (underTargetMs > UNDER_PACE_MS && !underWarned) {
+                underWarned = true
+                events += CadenceEvent.UNDER_PACE_WARNING
+            }
+        } else {
+            underTargetMs = 0L
+            underWarned = false
+        }
+    }
+
+    private fun updateZoneEventsOnly(spm: Int, events: MutableList<CadenceEvent>) {
+        val zone = zones.zoneFor(spm)
+        if (zone == CadenceZone.OPTIMAL && lastZone != CadenceZone.OPTIMAL) {
+            events += CadenceEvent.ENTERED_OPTIMAL
+        }
+        lastZone = zone
+    }
+
     private fun isLive(nowMs: Long): Boolean {
+        if (platformExplicitlyPaused) return false
         val last = lastStepMs ?: return false
-        return nowMs - last <= autoPauseMs()
+        return (nowMs - last).coerceAtLeast(0L) <= autoPauseMs()
     }
 
     /**
@@ -232,8 +356,14 @@ class CadenceEngine(zones: CadenceZones = CadenceZones()) {
     private fun zeroClampMs(): Long = maxOf(ZERO_CLAMP_MS, (batchIntervalMs * 1.5).toLong())
     private fun autoPauseMs(): Long = maxOf(AUTO_PAUSE_MS, (batchIntervalMs * 2.0).toLong())
 
-    private fun instantaneousSpm(): Double {
-        if (stepTimes.size < 2) return 0.0
+    /**
+     * Returns instantaneous SPM over the active 10s step window, or `null` if fewer than 2 steps
+     * remain in the window (for example while waiting for the next slow Health Services batch).
+     * Returning `null` holds [rolling] steady until either a new batch arrives or [zeroClampMs]
+     * expires, instead of decaying [rolling] toward 0 while still live.
+     */
+    private fun instantaneousSpm(): Double? {
+        if (stepTimes.size < 2) return null
         val dt = stepTimes.last() - stepTimes.first()
         if (dt <= 0L) return Double.MAX_VALUE // burst at one instant: artifact, discarded
         return (stepTimes.size - 1).toDouble() / (dt / 1000.0) * 60.0
@@ -283,5 +413,8 @@ class CadenceEngine(zones: CadenceZones = CadenceZones()) {
         const val SMOOTH_NEW = 0.7
         const val SMOOTH_OLD = 0.3
         private const val MAX_STEPS_PER_BATCH = 2_000L
+        private const val MAX_BATCH_INTERVAL_MS = 60_000L
+        private const val MIN_BATCH_WALKING_SPM = 40.0
+        private const val MAX_ZERO_CLAMP_TICK_MS = 2_000L
     }
 }

@@ -93,6 +93,13 @@ class AppContainer(
         }
     }
 
+    /** Flushes buffered Health Services metrics while a walk is active; no-op when idle. */
+    fun flushActiveWalk() {
+        val t = workoutTracker as? HealthServicesWorkoutTracker ?: return
+        if (t.state.value.phase != com.harpaz.pulsestride.model.WorkoutPhase.ACTIVE) return
+        appScope.launch { t.flushIfActive() }
+    }
+
     private var activeWalkStartedAtMs: Long? = null
 
     var pendingEndedSession: WalkSession? = null
