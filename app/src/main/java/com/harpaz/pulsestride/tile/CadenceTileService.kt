@@ -3,6 +3,7 @@ package com.harpaz.pulsestride.tile
 import androidx.concurrent.futures.ResolvableFuture
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders
+import androidx.wear.tiles.EventBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
@@ -23,6 +24,31 @@ class CadenceTileService : TileService() {
         runCatching { com.harpaz.pulsestride.ui.AppContainer.get(applicationContext) }
     }
 
+    override fun onTileEnterEvent(requestParams: EventBuilders.TileEnterEvent) {
+        super.onTileEnterEvent(requestParams)
+        LiveWorkoutStore.setTileVisible(true)
+        val state = LiveWorkoutStore.state.value
+        val active = state != null &&
+            state.phase != WorkoutPhase.IDLE &&
+            state.phase != WorkoutPhase.COMPLETED
+        if (!active) return
+        // Immediately replace any cached tile snapshot on return and flush buffered Health
+        // Services cadence samples when a walk is actively tracking. Never runs while idle.
+        runCatching {
+            TileService.getUpdater(this).requestUpdate(CadenceTileService::class.java)
+        }
+        if (state.phase == WorkoutPhase.ACTIVE) {
+            runCatching {
+                com.harpaz.pulsestride.ui.AppContainer.get(applicationContext).flushActiveWalk()
+            }
+        }
+    }
+
+    override fun onTileLeaveEvent(requestParams: EventBuilders.TileLeaveEvent) {
+        super.onTileLeaveEvent(requestParams)
+        LiveWorkoutStore.setTileVisible(false)
+    }
+
     override fun onTileRequest(
         requestParams: RequestBuilders.TileRequest,
     ): ListenableFuture<TileBuilders.Tile> {
@@ -37,8 +63,8 @@ class CadenceTileService : TileService() {
             (state.phase == WorkoutPhase.ACTIVE || state.phase == WorkoutPhase.PAUSED)
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion(RESOURCES_VERSION)
-            // While walking the app pushes updates; otherwise refresh every 15 min.
-            .setFreshnessIntervalMillis(if (running) 60_000L else 15 * 60_000L)
+            // While walking the app pushes updates and refreshes on enter; idle refreshes rarely.
+            .setFreshnessIntervalMillis(if (running) 20_000L else 15 * 60_000L)
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout))
             .build()
         return ResolvableFuture.create<TileBuilders.Tile>().apply { set(tile) }

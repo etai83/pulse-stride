@@ -14,7 +14,14 @@ object LiveWorkoutStore {
     private val _state = MutableStateFlow<LiveWorkoutState?>(null)
     val state: StateFlow<LiveWorkoutState?> = _state.asStateFlow()
 
+    private val _tileVisible = MutableStateFlow(false)
+    val tileVisible: StateFlow<Boolean> = _tileVisible.asStateFlow()
+
     fun publish(value: LiveWorkoutState) {
         _state.value = value
+    }
+
+    fun setTileVisible(visible: Boolean) {
+        _tileVisible.value = visible
     }
 }
