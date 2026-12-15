@@ -50,8 +50,19 @@ fun PulseStrideNavShell(
     startWalkRequests: Int = 0,
     isAmbient: Boolean = false,
     ambientTick: Int = 0,
+    debugRouteRequest: Pair<String, Int>? = null,
 ) {
     val navController = rememberSwipeDismissableNavController()
+
+    LaunchedEffect(debugRouteRequest) {
+        val route = debugRouteRequest?.first ?: return@LaunchedEffect
+        val valid = PulseStrideRoute.entries.any { it.route == route }
+        if (valid) {
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     val workoutState by appContainer.workoutTracker.state.collectAsState()
     val context = LocalContext.current
