@@ -9,5 +9,12 @@
                 <action android:name="com.harpaz.pulsestride.DEBUG_IMPORT_TAKEOUT" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".debug.DebugReplayReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.harpaz.pulsestride.DEBUG_REPLAY" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -17,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import com.harpaz.pulsestride.cadence.CadenceHaptics
+import com.harpaz.pulsestride.debug.DebugReplayHooks
 import com.harpaz.pulsestride.health.WorkoutSessionAccumulator
 import com.harpaz.pulsestride.tile.CadenceTileUpdater
 import com.harpaz.pulsestride.tile.LiveWorkoutStore
@@ -52,13 +53,19 @@ class AppContainer(
     }
 
     val workoutTracker: WorkoutTracker by lazy {
-        try {
-            HealthServicesWorkoutTracker(
-                context = appContext,
-                scope = appScope,
-            )
-        } catch (_: Throwable) {
-            FakeWorkoutTracker()
+        val haptics = CadenceHaptics(appContext)
+        DebugReplayHooks.wrapWorkoutTracker(
+            scope = appScope,
+            onCadenceEvent = haptics::onEvent,
+        ) {
+            try {
+                HealthServicesWorkoutTracker(
+                    context = appContext,
+                    scope = appScope,
+                )
+            } catch (_: Throwable) {
+                FakeWorkoutTracker()
+            }
         }
     }
 
@@ -85,7 +92,7 @@ class AppContainer(
 
     /** Called when the app comes to the foreground: resume a walk orphaned by a process death. */
     fun resumeOrphanedWalk() {
-        val t = workoutTracker as? HealthServicesWorkoutTracker ?: return
+        val t = DebugReplayHooks.asHealthServicesTracker(workoutTracker) ?: return
         appScope.launch {
             if (runCatching { t.reattachIfInProgress() }.getOrDefault(false)) {
                 if (activeWalkStartedAtMs == null) markWalkStarted()
@@ -95,7 +102,7 @@ class AppContainer(
 
     /** Flushes buffered Health Services metrics while a walk is active; no-op when idle. */
     fun flushActiveWalk() {
-        val t = workoutTracker as? HealthServicesWorkoutTracker ?: return
+        val t = DebugReplayHooks.asHealthServicesTracker(workoutTracker) ?: return
         if (t.state.value.phase != com.harpaz.pulsestride.model.WorkoutPhase.ACTIVE) return
         appScope.launch { t.flushIfActive() }
     }

@@ -4,9 +4,12 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.wear.ambient.AmbientLifecycleObserver
+import com.harpaz.pulsestride.debug.DebugReplayHooks
 import com.harpaz.pulsestride.ui.AppContainer
 import com.harpaz.pulsestride.ui.navigation.PulseStrideNavShell
 import com.harpaz.pulsestride.ui.theme.PulseStrideTheme
@@ -43,12 +46,14 @@ class MainActivity : ComponentActivity() {
         lifecycle.addObserver(AmbientLifecycleObserver(this, ambientCallback))
         handleIntent(intent)
         setContent {
+            val debugRouteRequest by DebugReplayHooks.debugRoute.collectAsState()
             PulseStrideTheme {
                 PulseStrideNavShell(
                     appContainer = appContainer,
                     startWalkRequests = startWalkRequests.intValue,
                     isAmbient = ambient.value,
                     ambientTick = ambientTick.intValue,
+                    debugRouteRequest = debugRouteRequest,
                 )
             }
         }
@@ -70,6 +75,7 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(EXTRA_START_WALK)
             startWalkRequests.intValue++
         }
+        DebugReplayHooks.onMainActivityIntent(appContainer, intent)
     }
 
     companion object {
