@@ -90,4 +90,21 @@ class RecoveryStateMachineTest {
         assertEquals(0, lowered.consecutiveAtTargetSec)
         assertFalse(lowered.recoveryMet)
     }
+
+    @Test
+    fun `reset clears recoveryMet and elapsed time while preserving targetRestBpm`() {
+        val sm = RecoveryStateMachine(initialTargetBpm = 82)
+        sm.start(nowMs = 1_000L)
+        sm.onHeartRateSample(hrBpm = 70, timestampMs = 1_000L)
+        sm.onHeartRateSample(hrBpm = 70, timestampMs = 5_000L)
+        assertTrue(sm.snapshot(nowMs = 5_000L).recoveryMet)
+        assertEquals(4L, sm.snapshot(nowMs = 5_000L).recoveryElapsedSec)
+
+        sm.reset()
+        val afterReset = sm.snapshot(nowMs = 10_000L)
+        assertFalse(afterReset.recoveryMet)
+        assertEquals(0L, afterReset.recoveryElapsedSec)
+        assertEquals(0, afterReset.consecutiveAtTargetSec)
+        assertEquals(82, afterReset.targetRestBpm)
+    }
 }

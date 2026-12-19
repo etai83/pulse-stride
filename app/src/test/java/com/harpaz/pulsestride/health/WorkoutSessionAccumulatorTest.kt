@@ -162,4 +162,64 @@ class WorkoutSessionAccumulatorTest {
         assertEquals(140, replayed.avgHrBpm)
         assertEquals(120, replayed.avgCadenceSpm)
     }
+
+    @Test
+    fun `finish clears recoveryMet so post-save navigation cannot loop back to summary`() = runTest {
+        val tracker = FakeWorkoutTracker(initialTargetBpm = 75, initialTimeMs = 0L)
+        tracker.startWalk()
+        tracker.emitHeartRate(130)
+        tracker.addSteps(120)
+        tracker.advanceTimeMs(60_000L)
+
+        tracker.endWalkToRecovery()
+        tracker.emitHeartRate(70)
+        tracker.advanceTimeMs(3_500L)
+        tracker.emitHeartRate(70)
+        assertTrue(tracker.state.value.recoveryMet)
+
+        tracker.finish()
+        val finished = tracker.state.value
+        assertEquals(WorkoutPhase.COMPLETED, finished.phase)
+        assertFalse(finished.recoveryMet)
+        assertEquals(0L, finished.recoveryElapsedSec)
+        assertEquals(0, finished.consecutiveAtTargetSec)
+    }
+
+    @Test
+    fun `starting a second walk after finish resets all walk and recovery state cleanly`() = runTest {
+        val tracker = FakeWorkoutTracker(initialTargetBpm = 75, initialTimeMs = 0L)
+        tracker.startWalk()
+        tracker.emitHeartRate(130)
+        tracker.addSteps(120)
+        tracker.addDistanceMiles(0.5)
+        tracker.advanceTimeMs(60_000L)
+        tracker.endWalkToRecovery()
+        tracker.emitHeartRate(70)
+        tracker.advanceTimeMs(4_000L)
+        tracker.emitHeartRate(70)
+        assertTrue(tracker.state.value.recoveryMet)
+        tracker.finish()
+
+        // Start a brand-new walk in the same process
+        tracker.advanceTimeMs(10_000L)
+        tracker.startWalk()
+        val secondWalkStart = tracker.state.value
+        assertEquals(WorkoutPhase.ACTIVE, secondWalkStart.phase)
+        assertFalse(secondWalkStart.recoveryMet)
+        assertEquals(0L, secondWalkStart.activeDurationSec)
+        assertEquals(0.0, secondWalkStart.distanceMiles, 1e-6)
+        assertEquals(0, secondWalkStart.avgHrBpm)
+        assertEquals(0, secondWalkStart.avgCadenceSpm)
+        assertEquals(0L, secondWalkStart.recoveryElapsedSec)
+
+        tracker.emitHeartRate(125)
+        tracker.addSteps(110)
+        tracker.advanceTimeMs(60_000L)
+        tracker.endWalkToRecovery()
+        assertFalse(tracker.state.value.recoveryMet)
+        tracker.emitHeartRate(72)
+        tracker.advanceTimeMs(3_000L)
+        tracker.emitHeartRate(72)
+        assertTrue(tracker.state.value.recoveryMet)
+    }
 }

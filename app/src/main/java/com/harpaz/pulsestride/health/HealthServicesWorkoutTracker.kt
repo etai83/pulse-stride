@@ -33,6 +33,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
 fun interface MonotonicClock {
@@ -97,6 +99,7 @@ class HealthServicesWorkoutTracker(
     private val accumulator = WorkoutSessionAccumulator(initialTargetBpm)
     override val state: StateFlow<LiveWorkoutState> = accumulator.state
 
+    private val lifecycleMutex = Mutex()
     private var tickerJob: Job? = null
     private var lastCumulativeDistanceMeters: Double? = null
     private var lastCumulativeSteps: Long? = null
@@ -184,21 +187,42 @@ class HealthServicesWorkoutTracker(
         ) = Unit
     }
 
-    override suspend fun startWalk() {
+    override suspend fun startWalk() = lifecycleMutex.withLock {
         if (!WorkoutPermissions.hasRequired(context)) {
             throw SecurityException(
                 "Missing runtime permission for workout (ACTIVITY_RECOGNITION / BODY_SENSORS)",
             )
         }
+        if (state.value.phase == WorkoutPhase.ACTIVE || state.value.phase == WorkoutPhase.PAUSED) {
+            return@withLock
+        }
+
+        // End any stale owned exercise left behind in WHS (e.g. after a previous error or crash)
+        // so startExercise() does not throw or stall on an orphaned session.
+        val existing = runCatching { exerciseClient.getCurrentExerciseInfo() }.getOrNull()
+        if (existing?.exerciseTrackedStatus == ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS) {
+            android.util.Log.w(TAG, "ending stale owned exercise before startWalk")
+            runCatching { exerciseClient.endExercise() }
+        }
+
         lastCumulativeDistanceMeters = null
         lastCumulativeSteps = null
 
         WorkoutForegroundService.start(context)
-
-        exerciseClient.setUpdateCallback(updateCallback)
-        exerciseClient.startExercise(walkingConfig())
+        try {
+            exerciseClient.setUpdateCallback(updateCallback)
+            exerciseClient.startExercise(walkingConfig())
+        } catch (t: Throwable) {
+            android.util.Log.e(TAG, "startExercise failed; rolling back foreground service", t)
+            runCatching { exerciseClient.clearUpdateCallback(updateCallback) }
+            runCatching { WorkoutForegroundService.stop(context) }
+            throw t
+        }
         accumulator.startWalk(clock.elapsedRealtimeMs())
+        startTickerLocked()
+    }
 
+    private fun startTickerLocked() {
         tickerJob?.cancel()
         tickerJob = scope.launch {
             while (isActive) {
@@ -252,38 +276,48 @@ class HealthServicesWorkoutTracker(
      * permissions" and stopped tracking, so re-attaching alone gets no data: call this from
      * the foreground (while-in-use permissions available) and restart the exercise.
      */
-    suspend fun reattachIfInProgress(): Boolean {
-        if (state.value.phase != WorkoutPhase.IDLE) return false
-        val info = runCatching { exerciseClient.getCurrentExerciseInfo() }.getOrNull() ?: return false
+    suspend fun reattachIfInProgress(): Boolean = lifecycleMutex.withLock {
+        val currentPhase = state.value.phase
+        if (currentPhase != WorkoutPhase.IDLE && currentPhase != WorkoutPhase.COMPLETED) return@withLock false
+        val info = runCatching { exerciseClient.getCurrentExerciseInfo() }.getOrNull() ?: return@withLock false
         android.util.Log.i(TAG, "reattach check: trackedStatus=${info.exerciseTrackedStatus} type=${info.exerciseType}")
-        if (info.exerciseTrackedStatus != ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS) return false
+        if (info.exerciseTrackedStatus != ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS) return@withLock false
         lastCumulativeDistanceMeters = null
         lastCumulativeSteps = null
-        if (!WorkoutPermissions.hasRequired(context)) return false
+        if (!WorkoutPermissions.hasRequired(context)) return@withLock false
         WorkoutForegroundService.start(context)
-        exerciseClient.setUpdateCallback(updateCallback)
-        exerciseClient.startExercise(walkingConfig())
-        accumulator.startWalk(clock.elapsedRealtimeMs())
-        tickerJob?.cancel()
-        tickerJob = scope.launch {
-            while (isActive) {
-                delay(TICK_INTERVAL_MS)
-                accumulator.onTick(clock.elapsedRealtimeMs())
+        try {
+            exerciseClient.setUpdateCallback(updateCallback)
+            val config = walkingConfig()
+            val started = runCatching { exerciseClient.startExercise(config) }
+            if (started.isFailure) {
+                android.util.Log.w(TAG, "reattach startExercise failed; ending stale exercise and retrying", started.exceptionOrNull())
+                runCatching { exerciseClient.endExercise() }
+                exerciseClient.startExercise(config)
             }
+        } catch (t: Throwable) {
+            android.util.Log.e(TAG, "reattachIfInProgress failed; rolling back foreground service", t)
+            runCatching { exerciseClient.clearUpdateCallback(updateCallback) }
+            runCatching { WorkoutForegroundService.stop(context) }
+            return@withLock false
         }
-        return true
+        accumulator.startWalk(clock.elapsedRealtimeMs())
+        startTickerLocked()
+        true
     }
 
-    override suspend fun pause() {
+    override suspend fun pause() = lifecycleMutex.withLock {
         if (state.value.phase == WorkoutPhase.ACTIVE) {
-            exerciseClient.pauseExercise()
+            runCatching { exerciseClient.pauseExercise() }
+                .onFailure { android.util.Log.w(TAG, "pauseExercise failed", it) }
         }
         accumulator.pause(clock.elapsedRealtimeMs())
     }
 
-    override suspend fun resume() {
+    override suspend fun resume() = lifecycleMutex.withLock {
         if (state.value.phase == WorkoutPhase.PAUSED) {
-            exerciseClient.resumeExercise()
+            runCatching { exerciseClient.resumeExercise() }
+                .onFailure { android.util.Log.w(TAG, "resumeExercise failed", it) }
         }
         accumulator.resume(clock.elapsedRealtimeMs())
     }
@@ -306,7 +340,7 @@ class HealthServicesWorkoutTracker(
         accumulator.updateTargetBpm(bpm)
     }
 
-    override suspend fun finish() {
+    override suspend fun finish() = lifecycleMutex.withLock {
         tickerJob?.cancel()
         tickerJob = null
         runCatching { exerciseClient.clearUpdateCallback(updateCallback) }

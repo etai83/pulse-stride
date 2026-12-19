@@ -51,8 +51,8 @@ class WorkoutForegroundService : Service() {
         }
         try {
             startForeground(NOTIFICATION_ID, notification, type)
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Cannot start health foreground service, permission missing", e)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Cannot start health foreground service", e)
             stopSelf()
             return START_NOT_STICKY
         }

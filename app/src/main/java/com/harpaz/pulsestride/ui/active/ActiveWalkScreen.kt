@@ -44,6 +44,8 @@ fun ActiveWalkScreen(
     onStart: () -> Unit,
     onPauseResume: () -> Unit,
     onEnd: () -> Unit,
+    onOpenRecovery: () -> Unit = onEnd,
+    onFinishRecovery: () -> Unit = onEnd,
     isAmbient: Boolean = false,
     ambientTick: Int = 0,
 ) {
@@ -58,8 +60,12 @@ fun ActiveWalkScreen(
         )
         return
     }
-    val isPaused = state.phase == WorkoutPhase.PAUSED
-    val isIdle = state.phase == WorkoutPhase.IDLE
+    val isReady = state.phase == WorkoutPhase.IDLE || state.phase == WorkoutPhase.COMPLETED
+    val isRecovering = state.phase == WorkoutPhase.RECOVERING
+    val displayElapsedSec = if (isReady) 0L else state.activeDurationSec
+    val displayDistanceMiles = if (isReady) 0.0 else state.distanceMiles
+    val displayAvgHr = if (isReady) 0 else state.avgHrBpm
+    val displayCadence = if (isReady) 0 else state.avgCadenceSpm
 
     Box(
         modifier = Modifier
@@ -84,10 +90,10 @@ fun ActiveWalkScreen(
                     maxLines = 1,
                 )
                 val pillText = when (state.phase) {
-                    WorkoutPhase.IDLE -> "Ready"
+                    WorkoutPhase.IDLE, WorkoutPhase.COMPLETED -> "Ready"
+                    WorkoutPhase.RECOVERING -> "Recovery"
                     WorkoutPhase.ACTIVE -> "Walking"
                     WorkoutPhase.PAUSED -> "Paused"
-                    else -> "Walking"
                 }
                 val isActivePill = state.phase == WorkoutPhase.ACTIVE
                 Box(
@@ -124,7 +130,7 @@ fun ActiveWalkScreen(
                     maxLines = 1,
                 )
                 Text(
-                    text = formatMmSs(state.activeDurationSec),
+                    text = formatMmSs(displayElapsedSec),
                     color = PulseStrideColors.onSurface,
                     style = MaterialTheme.typography.display2,
                     maxLines = 1,
@@ -138,7 +144,7 @@ fun ActiveWalkScreen(
             ) {
                 MetricTile(
                     label = "DIST",
-                    value = String.format(Locale.US, "%.2f", state.distanceMiles),
+                    value = String.format(Locale.US, "%.2f", displayDistanceMiles),
                     unit = "mi",
                     labelColor = PulseStrideColors.onSurfaceVariant,
                     showHeart = false,
@@ -146,7 +152,7 @@ fun ActiveWalkScreen(
                 )
                 MetricTile(
                     label = "AVG HR",
-                    value = state.avgHrBpm.toString(),
+                    value = displayAvgHr.toString(),
                     unit = "bpm",
                     labelColor = PulseStrideColors.tertiary,
                     showHeart = true,
@@ -154,7 +160,7 @@ fun ActiveWalkScreen(
                 )
                 MetricTile(
                     label = "CADENCE",
-                    value = state.avgCadenceSpm.toString(),
+                    value = displayCadence.toString(),
                     unit = "spm",
                     labelColor = PulseStrideColors.secondary,
                     showHeart = false,
@@ -163,7 +169,7 @@ fun ActiveWalkScreen(
             }
 
             // Bottom action controls
-            if (isIdle) {
+            if (isReady) {
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -179,6 +185,44 @@ fun ActiveWalkScreen(
                         maxLines = 1,
                     )
                 }
+            } else if (isRecovering) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .height(38.dp)
+                            .clip(CircleShape)
+                            .background(PulseStrideColors.primary)
+                            .clickable(onClick = onOpenRecovery)
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Recovery",
+                            color = PulseStrideColors.onPrimary,
+                            style = MaterialTheme.typography.button,
+                            maxLines = 1,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .height(38.dp)
+                            .clip(CircleShape)
+                            .background(PulseStrideColors.errorContainer)
+                            .clickable(onClick = onFinishRecovery)
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Finish",
+                            color = PulseStrideColors.onErrorContainer,
+                            style = MaterialTheme.typography.button,
+                            maxLines = 1,
+                        )
+                    }
+                }
             } else {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -192,11 +236,7 @@ fun ActiveWalkScreen(
                             .clickable(onClick = onPauseResume),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (isPaused) {
-                            PlayIcon(color = PulseStrideColors.primary)
-                        } else {
-                            PauseIcon(color = PulseStrideColors.onSurface)
-                        }
+                        PauseIcon(color = PulseStrideColors.onSurface)
                     }
 
                     Row(
