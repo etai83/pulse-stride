@@ -58,19 +58,25 @@ fun PulseStrideNavShell(
 
     // Starts the walk; any failure (e.g. a SecurityException from the health foreground
     // service) is shown as a message instead of crashing the app.
+    var isStartingWalk by remember { mutableStateOf(false) }
     val startWalkSafely: () -> Unit = {
-        scope.launch {
-            try {
-                appContainer.markWalkStarted()
-                appContainer.workoutTracker.startWalk()
-            } catch (e: SecurityException) {
-                Toast.makeText(
-                    context,
-                    "Allow Physical activity and Body sensors to start a walk",
-                    Toast.LENGTH_LONG,
-                ).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Could not start walk", Toast.LENGTH_LONG).show()
+        if (!isStartingWalk) {
+            isStartingWalk = true
+            scope.launch {
+                try {
+                    appContainer.markWalkStarted()
+                    appContainer.workoutTracker.startWalk()
+                } catch (e: SecurityException) {
+                    Toast.makeText(
+                        context,
+                        "Allow Physical activity and Body sensors to start a walk",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Could not start walk", Toast.LENGTH_LONG).show()
+                } finally {
+                    isStartingWalk = false
+                }
             }
         }
     }
@@ -91,7 +97,9 @@ fun PulseStrideNavShell(
 
     // Tile tap with no walk running: start one (asking for permissions if needed).
     LaunchedEffect(startWalkRequests) {
-        if (startWalkRequests > 0 && workoutState.phase == WorkoutPhase.IDLE) {
+        val readyToStart = workoutState.phase == WorkoutPhase.IDLE ||
+            workoutState.phase == WorkoutPhase.COMPLETED
+        if (startWalkRequests > 0 && readyToStart) {
             if (WorkoutPermissions.hasRequired(context)) {
                 startWalkSafely()
             } else {
@@ -149,7 +157,20 @@ fun PulseStrideNavShell(
                     onEnd = {
                         scope.launch {
                             appContainer.workoutTracker.endWalkToRecovery()
-                            navController.navigate(PulseStrideRoute.Recovery.route)
+                            navController.navigate(PulseStrideRoute.Recovery.route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    onOpenRecovery = {
+                        navController.navigate(PulseStrideRoute.Recovery.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onFinishRecovery = {
+                        appContainer.captureEndedSession(workoutState)
+                        navController.navigate(PulseStrideRoute.Summary.route) {
+                            launchSingleTop = true
                         }
                     },
                 )
@@ -160,10 +181,21 @@ fun PulseStrideNavShell(
                     mutableIntStateOf(workoutState.targetRestBpm)
                 }
 
-                LaunchedEffect(workoutState.recoveryMet) {
-                    if (workoutState.recoveryMet) {
+                // If Recovery is restored from a stale backstack after finish/process restart,
+                // return cleanly to ActiveWalk instead of trapping the user on an inactive screen.
+                LaunchedEffect(workoutState.phase) {
+                    if (workoutState.phase == WorkoutPhase.IDLE || workoutState.phase == WorkoutPhase.COMPLETED) {
+                        navController.popBackStack(PulseStrideRoute.ActiveWalk.route, inclusive = false)
+                    }
+                }
+
+                LaunchedEffect(workoutState.phase, workoutState.recoveryMet) {
+                    if (workoutState.phase == WorkoutPhase.RECOVERING && workoutState.recoveryMet) {
                         appContainer.captureEndedSession(workoutState)
                         navController.navigate(PulseStrideRoute.Summary.route) {
+                            popUpTo(PulseStrideRoute.Recovery.route) {
+                                inclusive = true
+                            }
                             launchSingleTop = true
                         }
                     }
@@ -203,6 +235,18 @@ fun PulseStrideNavShell(
             }
 
             composable(PulseStrideRoute.Summary.route) {
+                var isSaving by remember { mutableStateOf(false) }
+
+                // Guard against a stale Summary entry restored from savedInstanceState after
+                // process death or an already-saved walk.
+                LaunchedEffect(Unit) {
+                    val noPendingWalk = appContainer.pendingEndedSession == null &&
+                        (workoutState.phase == WorkoutPhase.IDLE || workoutState.phase == WorkoutPhase.COMPLETED)
+                    if (noPendingWalk) {
+                        navController.popBackStack(PulseStrideRoute.ActiveWalk.route, inclusive = false)
+                    }
+                }
+
                 val session = appContainer.pendingEndedSession
                     ?: appContainer.buildWalkSession(workoutState)
                 val whenLabel = remember(session.endedAtMs) {
@@ -213,12 +257,22 @@ fun PulseStrideNavShell(
                     session = session,
                     whenLabel = whenLabel,
                     onSave = {
-                        scope.launch {
-                            appContainer.walkRepository.save(session)
-                            appContainer.workoutTracker.finish()
-                            appContainer.clearPendingSession()
-                            navController.navigate(PulseStrideRoute.History.route) {
-                                launchSingleTop = true
+                        if (!isSaving) {
+                            isSaving = true
+                            scope.launch {
+                                try {
+                                    appContainer.walkRepository.save(session)
+                                    appContainer.workoutTracker.finish()
+                                    appContainer.clearPendingSession()
+                                    navController.navigate(PulseStrideRoute.History.route) {
+                                        popUpTo(PulseStrideRoute.ActiveWalk.route) {
+                                            inclusive = false
+                                        }
+                                        launchSingleTop = true
+                                    }
+                                } finally {
+                                    isSaving = false
+                                }
                             }
                         }
                     },

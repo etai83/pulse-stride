@@ -38,6 +38,17 @@ class RecoveryStateMachine(
         consecutiveAtTargetSec = 0
     }
 
+    /** Clears elapsed recovery progress and completion state while preserving [targetRestBpm]. */
+    fun reset() {
+        accumulatedElapsedMs = 0L
+        activeSegmentStartMs = null
+        paused = false
+        streakStartMs = null
+        lastValidHrBpm = 0
+        recoveryMet = false
+        consecutiveAtTargetSec = 0
+    }
+
     fun pause(nowMs: Long) {
         if (paused) return
         val start = activeSegmentStartMs

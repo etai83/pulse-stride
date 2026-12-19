@@ -54,6 +54,7 @@ class WorkoutSessionAccumulator(
         avgHrBpm = 0
         lastStepBatchMs = nowMs
         cadenceEngine.start(nowMs)
+        recoveryStateMachine.reset()
         _state.value = buildState(nowMs)
     }
 
@@ -230,6 +231,7 @@ class WorkoutSessionAccumulator(
         }
         recoveryPaused = false
         cadenceEngine.stop(nowMs)
+        recoveryStateMachine.reset()
         phase = WorkoutPhase.COMPLETED
         _state.value = buildState(nowMs)
     }
